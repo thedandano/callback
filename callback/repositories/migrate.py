@@ -1,0 +1,342 @@
+"""Explicit storage migration: detect, plan, back up, stamp, verify, report.
+
+Shared by `callback migrate` and the `migrate_storage` MCP tool. Nothing here runs on a tool
+call: only the user (CLI) or the host agent after the user confirmed (tool) starts a migration.
+Detection opens its own read-only connection, so a dry run writes nothing.
+
+This release only stamps the schema (Alembic revision 0001). Copying profile data into the
+database arrives with the next schema revision.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import secrets
+import sqlite3
+import tarfile
+import tempfile
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+
+from alembic import command
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+from sqlalchemy.exc import SQLAlchemyError
+
+from callback.config import paths
+from callback.config.logging import log
+from callback.repositories.ports import StorageSchemaNewer, StorageUnavailable
+
+BASELINE_REVISION = "0001"
+CONFIRM_TOKEN_TTL_S = 600
+_MIGRATIONS_DIR = Path(__file__).parent / "migrations"
+_LEGACY_PROFILE_NAMES = (
+    "profile-wiki",
+    "compiled_profile.json",
+    "accomplishments.json",
+    "preferences.json",
+    "inputs",
+)
+_STAMP_ONLY_NOTE = (
+    "This release only stamps the database schema. Your profile files were not copied or changed."
+)
+
+
+class MigrationConfirmError(Exception):
+    """The confirm token is missing, unknown, expired, or no longer matches the plan."""
+
+    def __init__(self, reason: str):
+        self.reason = reason
+        super().__init__(reason)
+
+
+class MigrationBackupError(Exception):
+    """The backup tarball could not be written or did not verify; nothing was changed."""
+
+
+@dataclass(frozen=True)
+class Detection:
+    ledger_present: bool
+    tables_present: bool
+    schema_revision: str | None
+    head_revision: str
+    profile_migrated_at: str | None
+    legacy_files: tuple[tuple[str, int], ...]  # (path relative to data_dir, size in bytes)
+
+    @property
+    def pending(self) -> bool:
+        return self.schema_revision != self.head_revision
+
+
+@dataclass(frozen=True)
+class Plan:
+    detection: Detection
+    actions: tuple[str, ...]
+
+    @property
+    def plan_hash(self) -> str:
+        """Changes when the layout, the schema revision or any legacy file changes."""
+        d = self.detection
+        payload = json.dumps(
+            [
+                d.ledger_present,
+                d.tables_present,
+                d.schema_revision,
+                d.head_revision,
+                d.profile_migrated_at,
+                d.legacy_files,
+                self.actions,
+            ]
+        )
+        return hashlib.sha256(payload.encode()).hexdigest()
+
+    def to_dict(self) -> dict:
+        d = self.detection
+        return {
+            "ledger_present": d.ledger_present,
+            "schema_revision": d.schema_revision,
+            "head_revision": d.head_revision,
+            "profile_migrated_at": d.profile_migrated_at,
+            "legacy_file_count": len(d.legacy_files),
+            "actions": list(self.actions),
+            "backup_dir": str(backups_dir()),
+            "plan_hash": self.plan_hash,
+            "note": _STAMP_ONLY_NOTE,
+        }
+
+
+@dataclass(frozen=True)
+class Report:
+    changed: bool
+    backup_path: str | None
+    schema_revision: str | None
+    actions: tuple[str, ...]
+    backed_up_files: int
+
+    def to_dict(self) -> dict:
+        return {
+            "changed": self.changed,
+            "backup_path": self.backup_path,
+            "schema_revision": self.schema_revision,
+            "actions": list(self.actions),
+            "backed_up_files": self.backed_up_files,
+            "undo": (
+                "Restore the tarball over the data folder to undo. Nothing else was changed."
+                if self.changed
+                else None
+            ),
+            "note": _STAMP_ONLY_NOTE,
+        }
+
+
+class ConfirmTokens:
+    """One-time tokens bound to a plan hash. In memory: a restart invalidates them."""
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic):
+        self._clock = clock
+        self._issued: dict[str, tuple[str, float]] = {}
+
+    def issue(self, plan_hash: str) -> str:
+        token = secrets.token_urlsafe(16)
+        self._issued[token] = (plan_hash, self._clock() + CONFIRM_TOKEN_TTL_S)
+        return token
+
+    def consume(self, token: str | None, plan_hash: str) -> None:
+        """Burn the token, then raise `MigrationConfirmError` unless it was valid for this plan."""
+        if not token:
+            raise MigrationConfirmError("no_token")
+        if (entry := self._issued.pop(token, None)) is None:
+            raise MigrationConfirmError("unknown_token")
+        issued_hash, expires_at = entry
+        if self._clock() > expires_at:
+            raise MigrationConfirmError("expired")
+        if issued_hash != plan_hash:
+            raise MigrationConfirmError("plan_changed")
+
+
+tokens = ConfirmTokens()
+
+
+def backups_dir() -> Path:
+    return paths.data_dir() / "backups"
+
+
+def _script_directory() -> ScriptDirectory:
+    config = Config()
+    config.set_main_option("script_location", str(_MIGRATIONS_DIR))
+    return ScriptDirectory.from_config(config)
+
+
+def head_revision() -> str:
+    return _script_directory().get_current_head() or BASELINE_REVISION
+
+
+def _known_revisions() -> set[str]:
+    return {script.revision for script in _script_directory().walk_revisions()}
+
+
+def _tables(conn: sqlite3.Connection) -> set[str]:
+    rows = conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()
+    return {row[0] for row in rows}
+
+
+def _read_stamps(path: Path) -> tuple[bool, str | None, str | None]:
+    """Return (tables present, schema revision, profile_migrated_at) from a read-only open."""
+    try:
+        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5.0)
+    except sqlite3.Error as exc:
+        raise StorageUnavailable(f"cannot read {path} to detect the schema: {exc}") from exc
+    try:
+        tables = _tables(conn)
+        revision = None
+        if "alembic_version" in tables:
+            row = conn.execute("SELECT version_num FROM alembic_version").fetchone()
+            revision = row[0] if row else None
+        migrated_at = None
+        if "storage_meta" in tables:
+            row = conn.execute(
+                "SELECT value FROM storage_meta WHERE key = 'profile_migrated_at'"
+            ).fetchone()
+            migrated_at = row[0] if row else None
+    except sqlite3.Error as exc:
+        raise StorageUnavailable(f"cannot read {path} to detect the schema: {exc}") from exc
+    finally:
+        conn.close()
+    return "jobs" in tables, revision, migrated_at
+
+
+def _legacy_files() -> tuple[tuple[str, int], ...]:
+    root = paths.data_dir()
+    found = []
+    for name in _LEGACY_PROFILE_NAMES:
+        target = root / name
+        candidates = [target] if target.is_file() else sorted(target.rglob("*"))
+        found += [(str(p.relative_to(root)), p.stat().st_size) for p in candidates if p.is_file()]
+    return tuple(sorted(found))
+
+
+def detect() -> Detection:
+    """Read the layout and schema stamp. Writes nothing; raises `StorageSchemaNewer` if too new."""
+    ledger = paths.ledger_path()
+    present = ledger.is_file()
+    tables_present, revision, migrated_at = _read_stamps(ledger) if present else (False, None, None)
+    if revision is not None and revision not in _known_revisions():
+        raise StorageSchemaNewer(
+            f"{ledger} was migrated to schema {revision} by a newer callback "
+            f"(this one knows up to {head_revision()}). Upgrade callback on this machine."
+        )
+    return Detection(
+        ledger_present=present,
+        tables_present=tables_present,
+        schema_revision=revision,
+        head_revision=head_revision(),
+        profile_migrated_at=migrated_at,
+        legacy_files=_legacy_files(),
+    )
+
+
+def make_plan() -> Plan:
+    detection = detect()
+    if not detection.pending:
+        return Plan(detection, ())
+    if detection.schema_revision is None:
+        first = (
+            f"stamp schema revision {BASELINE_REVISION} on the existing ledger"
+            if detection.tables_present
+            else f"create the baseline schema {BASELINE_REVISION}"
+        )
+        return Plan(detection, (first,))
+    return Plan(
+        detection, (f"upgrade schema {detection.schema_revision} to {detection.head_revision}",)
+    )
+
+
+def _backup_names(plan: Plan) -> list[str]:
+    names = [name for name, _ in plan.detection.legacy_files]
+    return (["ledger.db"] if plan.detection.ledger_present else []) + names
+
+
+def write_backup(plan: Plan, now: datetime | None = None) -> Path | None:
+    """Tar `ledger.db` (a consistent snapshot) and every legacy file; verify every name landed."""
+    names = _backup_names(plan)
+    if not names:
+        return None
+    stamp = (now or datetime.now(UTC)).strftime("%Y%m%dT%H%M%SZ")
+    target = backups_dir() / f"pre-migrate-{stamp}.tar.gz"
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        _write_tarball(plan, target)
+        with tarfile.open(target, "r:gz") as tar:
+            stored = set(tar.getnames())
+    except (OSError, sqlite3.Error, tarfile.TarError) as exc:
+        raise MigrationBackupError(f"backup to {target} failed: {exc}") from exc
+    if missing := set(names) - stored:
+        raise MigrationBackupError(f"backup {target} is missing {sorted(missing)}")
+    return target
+
+
+def _write_tarball(plan: Plan, target: Path) -> None:
+    with tempfile.TemporaryDirectory() as scratch, tarfile.open(target, "w:gz") as tar:
+        if plan.detection.ledger_present:
+            snapshot = Path(scratch) / "ledger.db"
+            source = sqlite3.connect(f"file:{paths.ledger_path()}?mode=ro", uri=True)
+            copy = sqlite3.connect(snapshot)
+            try:
+                source.backup(copy)
+            finally:
+                copy.close()
+                source.close()
+            tar.add(snapshot, arcname="ledger.db")
+        for name, _ in plan.detection.legacy_files:
+            tar.add(paths.data_dir() / name, arcname=name)
+
+
+def _alembic_config() -> Config:
+    config = Config()
+    config.set_main_option("script_location", str(_MIGRATIONS_DIR))
+    url = f"sqlite:///{paths.ledger_path()}".replace("%", "%%")
+    config.set_main_option("sqlalchemy.url", url)
+    return config
+
+
+def _apply_schema(detection: Detection) -> None:
+    paths.ledger_path().parent.mkdir(parents=True, exist_ok=True)
+    config = _alembic_config()
+    try:
+        if detection.schema_revision is None and detection.tables_present:
+            command.stamp(config, BASELINE_REVISION)
+        command.upgrade(config, "head")
+    except SQLAlchemyError as exc:
+        raise StorageUnavailable(f"schema change on {paths.ledger_path()} failed: {exc}") from exc
+
+
+def run_migration(plan: Plan, now: datetime | None = None) -> Report:
+    """Back up, stamp or upgrade the schema, verify, and report. Aborts before any change."""
+    if not plan.actions:
+        return Report(False, None, plan.detection.schema_revision, (), 0)
+    backup = write_backup(plan, now)
+    log("INFO", {"event": "migrate_backup", "path": str(backup) if backup else None})
+    _apply_schema(plan.detection)
+    after = detect()
+    if after.pending:
+        raise StorageUnavailable(
+            f"migration did not reach {after.head_revision}; the schema is at "
+            f"{after.schema_revision}. Restore {backup} if anything looks wrong."
+        )
+    log("INFO", {"event": "migrate_done", "schema_revision": after.schema_revision})
+    return Report(
+        True,
+        str(backup) if backup else None,
+        after.schema_revision,
+        plan.actions,
+        len(_backup_names(plan)),
+    )
+
+
+def list_backups() -> list[str]:
+    folder = backups_dir()
+    return sorted(str(p) for p in folder.glob("pre-migrate-*.tar.gz")) if folder.is_dir() else []

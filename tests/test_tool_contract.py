@@ -172,7 +172,7 @@ def test_tool_surface_matches_golden():
         if key.startswith("tool:")
     }
 
-    assert len(actual) == 14
+    assert len(actual) == 15
     assert actual == _read_golden("tool_surface.json")
 
 

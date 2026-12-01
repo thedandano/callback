@@ -17,6 +17,7 @@ from callback.config import paths
 from callback.repositories import ledger
 from callback.services.host_protocols import EXTRACTION_PROTOCOL, RESPONSIBILITIES_PROTOCOL
 from callback.services.ledger_notes import contact_note
+from tests.fixtures_migrate import MIGRATION_NOTICE
 
 PARTIAL_JD_JSON = """
 {
@@ -98,6 +99,7 @@ def test_apply_handoff_tools_registered():
         "find_job",
         "record_status",
         "export_ledger",
+        "migrate_storage",
     }
 
     assert _tool_names(server) == expected
@@ -2246,7 +2248,12 @@ async def test_check_update_tool_returns_update_available():
             result = await client.call_tool("check_update", {})
 
     envelope = result.structured_content
-    assert envelope == {"session_id": "", "status": "ok", "data": check_result}
+    assert envelope == {
+        "session_id": "",
+        "status": "ok",
+        "data": check_result,
+        "notices": [MIGRATION_NOTICE],
+    }
 
 
 @pytest.mark.anyio
@@ -2267,7 +2274,12 @@ async def test_check_update_tool_returns_already_current():
             result = await client.call_tool("check_update", {})
 
     envelope = result.structured_content
-    assert envelope == {"session_id": "", "status": "ok", "data": check_result}
+    assert envelope == {
+        "session_id": "",
+        "status": "ok",
+        "data": check_result,
+        "notices": [MIGRATION_NOTICE],
+    }
 
 
 # ============================================================================
