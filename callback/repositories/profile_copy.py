@@ -111,13 +111,14 @@ def skipped_wiki_files() -> tuple[str, ...]:
     return tuple(sorted(str(p.relative_to(root)) for p in found))
 
 
-def _read_pages() -> dict[tuple[str, str], Item]:
+def _read_pages(*, log_skipped: bool = True) -> dict[tuple[str, str], Item]:
     wiki = paths.wiki_dir()
     pages: dict[tuple[str, str], Item] = {}
     files = sorted(p for p in wiki.rglob("*") if p.is_file()) if wiki.is_dir() else []
     for file in files:
         if is_junk(file):
-            logger.info("legacy profile file skipped (not a page): %s", file)
+            if log_skipped:
+                logger.info("legacy profile file skipped (not a page): %s", file)
             continue
         relative = file.relative_to(wiki)
         if len(relative.parts) < 2:
@@ -171,9 +172,9 @@ def _read_resumes() -> dict[str, ResumeItem]:
     return found
 
 
-def read_legacy_profile() -> LegacyProfile:
+def read_legacy_profile(*, log_skipped: bool = True) -> LegacyProfile:
     """Every legacy page, document and resume file, as raw text with its SHA-256."""
-    return LegacyProfile(_read_pages(), _read_docs(), _read_resumes())
+    return LegacyProfile(_read_pages(log_skipped=log_skipped), _read_docs(), _read_resumes())
 
 
 def _differences(kind: str, expected: dict, actual: dict) -> list[str]:
@@ -232,6 +233,16 @@ def write_stamp(conn: Connection, stamped_at: str) -> None:
     )
 
 
+def _refuse_if_files_changed(source: LegacyProfile) -> None:
+    """A page written after the snapshot would be renamed away uncopied: stop and keep files."""
+    if read_legacy_profile(log_skipped=False) != source:
+        raise MigrationDataError(
+            "the profile files changed while the migration ran (a page or document was written "
+            "after the copy started), so nothing was kept. Your files are untouched; stop any "
+            "running callback server, then run `callback migrate` again"
+        )
+
+
 def copy_and_verify(
     engine: Engine, source: LegacyProfile, blobs: BlobStore, stamped_at: str
 ) -> None:
@@ -248,6 +259,7 @@ def copy_and_verify(
         for label, entry in source.resumes.items():
             upsert_resume(conn, label, entry.blob_key, entry.filename)
         _verify(conn, source, blobs)
+        _refuse_if_files_changed(source)
         write_stamp(conn, stamped_at)
 
 

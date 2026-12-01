@@ -347,6 +347,35 @@ def test_a_mismatch_rolls_the_data_back_sets_no_stamp_and_a_rerun_works(data_hom
     assert report.copied == {"profile_pages": 4, "profile_docs": 3, "resumes": 1}
 
 
+def test_a_page_written_between_the_copy_and_the_rename_aborts_and_keeps_the_files(
+    data_home, monkeypatch
+):
+    _write(_current_layout())
+    real = profile_copy.upsert_page
+    late = data_home / "profile-wiki" / "primary" / "experience" / "late.md"
+
+    def writing_late(conn, label, page_id, content, updated_at):
+        real(conn, label, page_id, content, updated_at)
+        late.write_text("written after the snapshot", encoding="utf-8")
+
+    monkeypatch.setattr(profile_copy, "upsert_page", writing_late)
+    with pytest.raises(MigrationDataError, match="files changed while the migration ran"):
+        _migrate()
+
+    actual = (
+        _rows(profile_page),
+        _rows(profile_doc),
+        migrate.detect().profile_migrated_at,
+        _retired(data_home),
+        late.read_text(encoding="utf-8"),
+    )
+    assert actual == ([], [], None, [], "written after the snapshot")
+
+    monkeypatch.setattr(profile_copy, "upsert_page", real)
+    report = _migrate()
+    assert report.copied == {"profile_pages": 5, "profile_docs": 3, "resumes": 1}
+
+
 def test_a_page_missing_from_the_database_fails_the_count_check(data_home, monkeypatch):
     _write(_current_layout())
     monkeypatch.setattr(profile_copy, "upsert_page", lambda *args: None)
