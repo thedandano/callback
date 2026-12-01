@@ -137,7 +137,7 @@ def test_contact_export_keeps_reportable_events_and_drops_not_reportable_notes(a
         "Contact method: Email": "keep",
         "Not reportable | Contact: Email": "drop first segment",
         "Contact method: Phone | Not reportable | x": "drop middle segment",
-        "Not reportable now": "keep, not an exact segment",
+        "Contact method: Phone | Not reportable now": "keep, not an exact segment",
         None: "Applied row keeps no note",
     }
     for index, note in enumerate(notes):
@@ -151,6 +151,7 @@ def test_contact_export_keeps_reportable_events_and_drops_not_reportable_notes(a
 
     assert actual == [
         ("Applied", None),
+        ("Contacted", "Contact method: Phone | Not reportable now"),
         ("Contacted", "Contact method: Email"),
     ]
 
@@ -274,3 +275,22 @@ def test_a_new_ledger_still_takes_the_statements_an_older_callback_sends(tmp_pat
         )
 
     assert (cursor.rowcount, "coalesce(note, '')" in _index_sql(path)) == (0, True)
+
+
+def test_equal_sort_keys_fall_back_to_job_key_in_code_point_order(any_ledger):
+    # Byte order is "Acme-a" < "_x" < "acme-b"; a locale collation orders them differently.
+    base = "https://jobs.example.com/"
+    for name in ("acme-b", "Acme-a", "_x"):
+        any_ledger.upsert_job(url=base + name, company="Acme", title="Eng", seen_at="2026-10-01")
+
+    exported = [r["URL"] for r in any_ledger.export_jobs(status_prefix=None, since=None)]
+    ambiguous = any_ledger.find_job(url=None, company="Acme", title="Eng")
+    listed = any_ledger.find_job(url=None, company="Acme", title="Nothing")
+
+    expected = [base + "Acme-a", base + "_x", base + "acme-b"]
+    actual = (
+        exported,
+        ambiguous["candidate_job_keys"],
+        [j["job_key"] for j in listed["company_jobs"]],
+    )
+    assert actual == (expected, expected, expected)

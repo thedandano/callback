@@ -345,14 +345,13 @@ def job_key_by_name(conn: Connection, company: str, title: str) -> JobNameMatch:
     Names match ignoring case and spacing (`norm_text`), compared in Python.
     """
     wanted = (norm_text(company), norm_text(title))
-    rows = conn.execute(
-        select(jobs.c.job_key, jobs.c.company, jobs.c.title).order_by(jobs.c.job_key)
-    ).all()
-    matches = [
+    rows = conn.execute(select(jobs.c.job_key, jobs.c.company, jobs.c.title)).all()
+    # Sorted in Python (code-point order): a SQL ORDER BY follows the database collation.
+    matches = sorted(
         key
         for key, name, role in rows
         if name is not None and role is not None and (norm_text(name), norm_text(role)) == wanted
-    ]
+    )
     return JobNameMatch(matches[0] if len(matches) == 1 else None, tuple(matches))
 
 
@@ -723,7 +722,7 @@ def export_rows(
     events = _events_by_job(conn)
     latest_runs = _latest_runs(conn)
     rows = []
-    for job in conn.execute(select(jobs).order_by(jobs.c.job_key)):
+    for job in sorted(conn.execute(select(jobs)), key=lambda job: job.job_key):
         job_events = events.get(job.job_key, [])
         filtered = prefix or since
         if filtered and not any(
@@ -1018,12 +1017,13 @@ def _other_company_jobs(
     same_company = [
         job
         for job in conn.execute(
-            select(jobs.c.job_key, jobs.c.url, jobs.c.title, jobs.c.company, jobs.c.first_seen)
-            .where(jobs.c.job_key.is_distinct_from(found_key))
-            .order_by(jobs.c.job_key)
+            select(
+                jobs.c.job_key, jobs.c.url, jobs.c.title, jobs.c.company, jobs.c.first_seen
+            ).where(jobs.c.job_key.is_distinct_from(found_key))
         )
         if job.company is not None and norm_text(job.company) == wanted
     ]
-    # Newest first_seen first; the job_key order above is kept among equals (the sort is stable).
+    # Code-point job_key order first, then newest first_seen first; the second sort is stable.
+    same_company.sort(key=lambda job: job.job_key)
     same_company.sort(key=lambda job: job.first_seen, reverse=True)
     return _company_job_entries(conn, same_company[:_COMPANY_JOBS_LIMIT])
