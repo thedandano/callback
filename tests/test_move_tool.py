@@ -144,14 +144,10 @@ def test_the_mode_check_is_quiet_when_env_json_does_not_name_a_mode(local_store)
     assert [guarded()["status"], guarded()["status"]] == ["ok", "ok"]
 
 
-def test_remote_mode_rechecks_the_mode_at_most_once_a_minute(local_store, monkeypatch):
-    clock = [0.0]
-    monkeypatch.setattr(storage_factory, "_now", lambda: clock[0])
+def test_remote_mode_refuses_on_the_very_next_call_after_an_outside_switch(local_store):
     storage_factory.refuse_if_mode_switched("remote")
-    remote_config.set_storage_mode("local")
+    remote_config.set_storage_mode("local")  # e.g. `callback migrate --to local` in a terminal
 
-    storage_factory.refuse_if_mode_switched("remote")
-    clock[0] = 61.0
     with pytest.raises(StorageMigratedRestart):
         storage_factory.refuse_if_mode_switched("remote")
 

@@ -535,7 +535,6 @@ def _apply(prepared: Prepared, now: datetime, rebuild: Rebuild | None) -> MoveRe
         _rebuild(prepared, rebuild)
     if prepared.set_mode:
         remote_config.set_storage_mode(prepared.set_mode)
-        storage_factory.forget_mode_checks()  # this process must see its own switch at once
     log(
         "INFO",
         {"event": "migrate_done", "direction": prepared.direction, "schema_revision": revision},

@@ -258,9 +258,6 @@ def notices() -> list[Notice]:
     return found + _legacy_story_notice()
 
 
-_mode_checks: dict[str, tuple[float, str | None]] = {}
-
-
 def _settings_file_mode() -> str | None:
     """CALLBACK_STORAGE as env.json holds it now, or None when the file does not say."""
     try:
@@ -270,24 +267,15 @@ def _settings_file_mode() -> str | None:
         return None
 
 
-def forget_mode_checks() -> None:
-    """Drop the cached mode reads (this process just wrote CALLBACK_STORAGE itself)."""
-    _mode_checks.clear()
-
-
 def refuse_if_mode_switched(started: str) -> None:
     """Refuse when env.json now names another storage mode than this process started with.
 
     `callback migrate --to remote|local` rewrites env.json; a server that keeps its cached
     store would go on writing to the old one and the two would diverge. Per machine only.
-    Remote mode reads the file at most once per `REMOTE_STAMP_TTL_S`, like the schema stamp.
+    Read on every call (a local file, cheap): any cache would let a stale server keep
+    writing to the old store for that long.
     """
-    cached = _mode_checks.get(started)
-    if started == "remote" and cached is not None and _now() - cached[0] < REMOTE_STAMP_TTL_S:
-        now_mode = cached[1]
-    else:
-        now_mode = _settings_file_mode()
-        _mode_checks[started] = (_now(), now_mode)
+    now_mode = _settings_file_mode()
     if now_mode is not None and now_mode != started:
         raise StorageMigratedRestart(
             f"storage was switched from {started} to {now_mode} while this server ran; "
