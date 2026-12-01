@@ -93,3 +93,20 @@ def test_env_file_is_private(config_home):  # noqa: F811
     assert settings.env_file_is_private() is False
     paths.env_file().chmod(0o606)
     assert settings.env_file_is_private() is False
+
+
+def test_mask_database_url_cases():
+    cases = {
+        "postgresql://u:pw@db.example.com:5432/app": "postgresql://u:********@db.example.com:5432/app",
+        "postgresql://u@db.example.com/app": "postgresql://u@db.example.com/app",
+        "postgresql://u:p@ss@db.example.com/app": "postgresql://u:********@db.example.com/app",
+        "postgresql://u:pw@h/app?sslpassword=x&password=y#frag": "postgresql://u:********@h/app",
+        "postgresql://u:pw@[::1]:5432/app": "postgresql://u:********@[::1]:5432/app",
+        "host=x password=y": settings.MASK,
+        "postgresql://h/app?x=a@b": settings.MASK,
+        "postgresql:///app": settings.MASK,
+        "postgresql://u:pw@h:notaport/app": settings.MASK,
+        "postgresql://u:pw@[bad/app": settings.MASK,
+    }
+
+    assert {url: settings.mask_database_url(url) for url in cases} == cases
