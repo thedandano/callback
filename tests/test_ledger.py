@@ -6,6 +6,7 @@ from contextlib import closing
 from unittest.mock import patch
 
 import pytest
+from sqlalchemy import exc as sa_exc
 
 from callback.models.ledger import RunRecord, StatusUpdate
 from callback.repositories import ledger, ledger_keys
@@ -219,7 +220,9 @@ def test_unlabeled_pasted_runs_with_different_jd_text_get_separate_jobs(tmp_path
     with closing(ledger.connect(tmp_path / "l.db")) as conn:
         for run in runs:
             ledger.record_run(conn, run)
-        rows = conn.execute("SELECT session_id, job_key FROM runs ORDER BY session_id").fetchall()
+        rows = conn.exec_driver_sql(
+            "SELECT session_id, job_key FROM runs ORDER BY session_id"
+        ).fetchall()
     assert rows == [
         ("s1", f"pasted:job-{_jd_hash('JD one')}"),
         ("s2", f"pasted:job-{_jd_hash('JD two')}"),
@@ -244,14 +247,16 @@ def test_upsert_job_uses_jd_text_to_separate_unlabeled_pasted_jobs(tmp_path):
             seen_at="2026-10-12",
             jd_text="Second pasted job",
         )
-        count = conn.execute("SELECT COUNT(*) FROM jobs").fetchone()
+        count = conn.exec_driver_sql("SELECT COUNT(*) FROM jobs").one()
     assert (first != second, count) == (True, (2,))
 
 
 def test_connect_uses_wal_and_creates_tables(tmp_path):
     with closing(ledger.connect(tmp_path / "l.db")) as conn:
-        mode = conn.execute("PRAGMA journal_mode").fetchone()[0]
-        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        mode = conn.exec_driver_sql("PRAGMA journal_mode").one()[0]
+        tables = {
+            r[0] for r in conn.exec_driver_sql("SELECT name FROM sqlite_master WHERE type='table'")
+        }
     assert (mode, tables) == ("wal", {"jobs", "runs", "status_events"})
 
 
@@ -259,7 +264,7 @@ def test_record_run_twice_keeps_one_run_and_the_latest_values(tmp_path):
     with closing(ledger.connect(tmp_path / "l.db")) as conn:
         ledger.record_run(conn, _run(pdf="/old.pdf"))
         ledger.record_run(conn, _run(pdf="/new.pdf"))
-        rows = conn.execute(
+        rows = conn.exec_driver_sql(
             "SELECT r.session_id, j.job_key, j.company, j.title, r.pdf_path "
             "FROM runs r JOIN jobs j ON j.job_key = r.job_key"
         ).fetchall()
@@ -279,7 +284,7 @@ def test_record_run_sets_salary_range_from_keyword_pay_bounds(tmp_path):
     )
     with closing(ledger.connect(tmp_path / "l.db")) as conn:
         ledger.record_run(conn, run)
-        salary_range = conn.execute("SELECT salary_range FROM jobs").fetchone()
+        salary_range = conn.exec_driver_sql("SELECT salary_range FROM jobs").one()
     assert salary_range == ("150000-200000",)
 
 
@@ -297,7 +302,7 @@ def test_record_run_keeps_an_existing_salary_range(tmp_path):
             salary_range="180000-220000",
         )
         ledger.record_run(conn, run)
-        salary_range = conn.execute("SELECT salary_range FROM jobs").fetchone()
+        salary_range = conn.exec_driver_sql("SELECT salary_range FROM jobs").one()
     assert salary_range == ("180000-220000",)
 
 
@@ -305,9 +310,9 @@ def test_two_runs_for_one_posting_share_one_job(tmp_path):
     with closing(ledger.connect(tmp_path / "l.db")) as conn:
         ledger.record_run(conn, _run("s1", "https://jobs.example.com/a/"))
         ledger.record_run(conn, _run("s2", "https://jobs.example.com/a?utm_medium=e"))
-        counts = conn.execute(
+        counts = conn.exec_driver_sql(
             "SELECT (SELECT COUNT(*) FROM jobs), (SELECT COUNT(*) FROM runs)"
-        ).fetchone()
+        ).one()
     assert counts == (1, 2)
 
 
@@ -316,7 +321,7 @@ def test_upsert_job_stores_the_normalized_url(tmp_path):
         ledger.upsert_job(
             conn, url="https://a.com/1/", company="A", title="Eng", seen_at="2026-10-01"
         )
-        rows = conn.execute("SELECT job_key, url FROM jobs").fetchall()
+        rows = conn.exec_driver_sql("SELECT job_key, url FROM jobs").fetchall()
     assert rows == [("https://a.com/1", "https://a.com/1")]
 
 
@@ -328,7 +333,7 @@ def test_an_empty_seen_at_never_clobbers_first_seen(tmp_path, seen_first, seen_s
     with closing(ledger.connect(tmp_path / "l.db")) as conn:
         for seen in (seen_first, seen_second):
             ledger.upsert_job(conn, url="https://a.com/1", company="A", title="E", seen_at=seen)
-        first_seen = conn.execute("SELECT first_seen FROM jobs").fetchall()
+        first_seen = conn.exec_driver_sql("SELECT first_seen FROM jobs").fetchall()
     assert first_seen == [("2026-10-01",)]
 
 
@@ -342,7 +347,9 @@ def test_add_status_is_append_only_and_ignores_exact_repeats(tmp_path):
             ledger.add_status(conn, job_key=key, status=s, recorded_at=d, note=None, source="t")
             for s, d in events
         ]
-        rows = conn.execute("SELECT status, recorded_at FROM status_events ORDER BY id").fetchall()
+        rows = conn.exec_driver_sql(
+            "SELECT status, recorded_at FROM status_events ORDER BY id"
+        ).fetchall()
     assert (added, rows) == (
         [True, False, True],
         [("Applied", "2026-10-01"), ("Rejected", "2026-10-05")],
@@ -372,7 +379,9 @@ def test_add_status_keeps_distinct_sources_and_notes_for_the_same_day(tmp_path):
                 source="csv",
             ),
         ]
-        events = conn.execute("SELECT source, note FROM status_events ORDER BY id").fetchall()
+        events = conn.exec_driver_sql(
+            "SELECT source, note FROM status_events ORDER BY id"
+        ).fetchall()
     assert (added, events) == ([True, True], [("gmail", "Email"), ("csv", "Portal")])
 
 
@@ -407,7 +416,7 @@ def test_add_status_canonicalizes_timestamps_before_deduplicating(tmp_path):
                 source="csv",
             ),
         ]
-        events = conn.execute(
+        events = conn.exec_driver_sql(
             "SELECT status, recorded_at FROM status_events ORDER BY id"
         ).fetchall()
     assert (added, events) == (
@@ -421,7 +430,7 @@ def test_add_status_rejects_null_source_but_ignores_an_exact_repeat(tmp_path):
         key = ledger.upsert_job(
             conn, url="https://x.com/1", company="X", title="Eng", seen_at="2026-10-01"
         )
-        with pytest.raises(sqlite3.IntegrityError):
+        with pytest.raises(sa_exc.IntegrityError):
             ledger.add_status(
                 conn,
                 job_key=key,
@@ -502,7 +511,7 @@ def test_unparseable_url_is_logged_and_kept_as_typed(caplog):
 def test_blank_url_is_stored_as_null(tmp_path):
     with closing(ledger.connect(tmp_path / "l.db")) as conn:
         ledger.upsert_job(conn, url="  ", company="Acme", title="Eng", seen_at="2026-10-01")
-        rows = conn.execute("SELECT job_key, url FROM jobs").fetchall()
+        rows = conn.exec_driver_sql("SELECT job_key, url FROM jobs").fetchall()
     assert rows == [("pasted:acme-eng-82da35ff", None)]
 
 
@@ -511,7 +520,7 @@ def test_a_failed_run_leaves_no_job_behind(tmp_path):
     with closing(ledger.connect(tmp_path / "l.db")) as conn:
         with pytest.raises(TypeError):
             ledger.record_run(conn, bad)
-        jobs = conn.execute("SELECT COUNT(*) FROM jobs").fetchone()
+        jobs = conn.exec_driver_sql("SELECT COUNT(*) FROM jobs").one()
     assert jobs == (0,)
 
 
@@ -519,7 +528,7 @@ def test_missing_keywords_are_stored_as_sql_null(tmp_path):
     run = _run().model_copy(update={"keywords": None})
     with closing(ledger.connect(tmp_path / "l.db")) as conn:
         ledger.record_run(conn, run)
-        rows = conn.execute("SELECT keywords FROM runs").fetchall()
+        rows = conn.exec_driver_sql("SELECT keywords FROM runs").fetchall()
     assert rows == [(None,)]
 
 
@@ -532,8 +541,8 @@ def test_connect_closes_and_logs_when_setup_fails(tmp_path, caplog):
     path = tmp_path / "l.db"
     path.write_bytes(b"this is not a sqlite database" * 100)
     with (
-        caplog.at_level(logging.WARNING, logger="callback.repositories.ledger"),
-        pytest.raises(sqlite3.DatabaseError),
+        caplog.at_level(logging.WARNING, logger="callback.repositories.ledger_schema"),
+        pytest.raises(sa_exc.DatabaseError),
     ):
         ledger.connect(path)
     messages = [r.getMessage() for r in caplog.records]
@@ -541,7 +550,7 @@ def test_connect_closes_and_logs_when_setup_fails(tmp_path, caplog):
 
 
 def test_add_status_for_an_unknown_job_is_rejected(tmp_path):
-    with closing(ledger.connect(tmp_path / "l.db")) as conn, pytest.raises(sqlite3.IntegrityError):
+    with closing(ledger.connect(tmp_path / "l.db")) as conn, pytest.raises(sa_exc.IntegrityError):
         ledger.add_status(
             conn, job_key="nope", status="Applied", recorded_at="d", note=None, source="t"
         )
@@ -586,7 +595,7 @@ def test_first_seen_is_the_earliest_moment_across_offsets(tmp_path):
     with closing(ledger.connect(tmp_path / "l.db")) as conn:
         for stamp in ("2026-10-01T23:00:00-07:00", "2026-10-02T01:00:00+00:00"):
             ledger.upsert_job(conn, url="https://a.com/1", company=None, title=None, seen_at=stamp)
-        first_seen = conn.execute("SELECT first_seen FROM jobs").fetchall()
+        first_seen = conn.exec_driver_sql("SELECT first_seen FROM jobs").fetchall()
     assert first_seen == [("2026-10-02T01:00:00+00:00",)]
 
 
@@ -625,13 +634,13 @@ def test_blank_salary_never_blocks_a_later_range(tmp_path):
                 seen_at="2026-10-01",
                 salary_range=salary,
             )
-        stored = conn.execute("SELECT salary_range FROM jobs").fetchall()
+        stored = conn.exec_driver_sql("SELECT salary_range FROM jobs").fetchall()
     assert stored == [("$100K-$120K",)]
 
 
 def test_connect_creates_the_status_event_identity_index_on_a_fresh_ledger(tmp_path):
     with closing(ledger.connect(tmp_path / "l.db")) as conn:
-        names = [row[1] for row in conn.execute("PRAGMA index_list(status_events)")]
+        names = [row[1] for row in conn.exec_driver_sql("PRAGMA index_list(status_events)")]
     assert names == ["status_events_identity"]
 
 
@@ -641,7 +650,7 @@ def test_blank_labels_and_seen_at_never_block_later_values(tmp_path):
         ledger.upsert_job(
             conn, url="https://a.com/1", company="Acme", title="Engineer", seen_at="2026-10-01"
         )
-        row = conn.execute("SELECT company, title, first_seen FROM jobs").fetchone()
+        row = conn.exec_driver_sql("SELECT company, title, first_seen FROM jobs").one()
     assert (tuple(row), ledger_keys.canonical_timestamp("  2026-10-01 ")) == (
         ("Acme", "Engineer", "2026-10-01"),
         "2026-10-01",
@@ -676,8 +685,8 @@ def test_urlless_run_joins_the_one_runless_job_with_the_same_name(tmp_path):
     with closing(ledger.connect(tmp_path / "l.db")) as conn:
         scanned = _scanned_job(conn)
         ledger.record_run(conn, _run(url=None))
-        keys = conn.execute("SELECT job_key FROM runs").fetchall()
-        jobs = conn.execute("SELECT job_key FROM jobs").fetchall()
+        keys = conn.exec_driver_sql("SELECT job_key FROM runs").fetchall()
+        jobs = conn.exec_driver_sql("SELECT job_key FROM jobs").fetchall()
 
     assert ([tuple(k) for k in keys], [tuple(j) for j in jobs]) == (
         [(scanned,)],
@@ -703,7 +712,7 @@ def test_urlless_run_keeps_its_own_key_when_the_same_name_job_has_runs(tmp_path,
         own = ledger_keys.job_key(None, "Acme", "Engineer", "JD")
         with caplog.at_level(logging.WARNING, logger="callback.repositories.ledger"):
             ledger.record_run(conn, _run(session_id="s1", url=None))
-        keys = conn.execute("SELECT session_id, job_key FROM runs ORDER BY 1").fetchall()
+        keys = conn.exec_driver_sql("SELECT session_id, job_key FROM runs ORDER BY 1").fetchall()
 
     warnings = [json.loads(r.message) for r in caplog.records if r.levelno == logging.WARNING]
     assert ([tuple(k) for k in keys], warnings) == (
@@ -735,11 +744,14 @@ def test_urlless_run_with_multiple_same_name_jobs_creates_and_logs_its_own_job(t
             ledger.record_run(conn, _run(url=None))
         actual = {
             "jobs": [
-                tuple(row) for row in conn.execute("SELECT job_key FROM jobs ORDER BY job_key")
+                tuple(row)
+                for row in conn.exec_driver_sql("SELECT job_key FROM jobs ORDER BY job_key")
             ],
             "runs": [
                 tuple(row)
-                for row in conn.execute("SELECT session_id, job_key FROM runs ORDER BY session_id")
+                for row in conn.exec_driver_sql(
+                    "SELECT session_id, job_key FROM runs ORDER BY session_id"
+                )
             ],
             "warnings": [json.loads(record.message) for record in caplog.records],
         }
@@ -771,8 +783,8 @@ def test_recorded_again_run_stays_on_the_job_it_already_has(tmp_path):
             seen_at="2026-10-02",
         )
         ledger.record_run(conn, _run(url=None))
-        keys = conn.execute("SELECT job_key FROM runs").fetchall()
-        jobs = conn.execute("SELECT COUNT(*) FROM jobs").fetchone()[0]
+        keys = conn.exec_driver_sql("SELECT job_key FROM runs").fetchall()
+        jobs = conn.exec_driver_sql("SELECT COUNT(*) FROM jobs").one()[0]
 
     assert ([tuple(k) for k in keys], jobs) == ([(job_a,)], 2)
 
@@ -787,7 +799,7 @@ def test_placeholder_salary_is_stored_as_no_salary(tmp_path):
             seen_at="2026-09-01",
             salary_range=" N/A ",
         )
-        stored = conn.execute("SELECT salary_range FROM jobs").fetchone()
+        stored = conn.exec_driver_sql("SELECT salary_range FROM jobs").one()
     assert tuple(stored) == (None,)
 
 
@@ -801,15 +813,18 @@ def test_url_run_joins_pasted_job_that_already_carries_that_url(tmp_path):
             title="Engineer",
             seen_at="2026-10-01",
         )
-        conn.execute(
+        conn.exec_driver_sql(
             "UPDATE jobs SET url = ? WHERE job_key = ?",
             ("https://jobs.example.com/a", pasted),
         )
         ledger.record_run(conn, _run(url="https://jobs.example.com/a"))
         actual = {
-            "runs": [tuple(r) for r in conn.execute("SELECT session_id, job_key FROM runs")],
+            "runs": [
+                tuple(r) for r in conn.exec_driver_sql("SELECT session_id, job_key FROM runs")
+            ],
             "jobs": [
-                tuple(r) for r in conn.execute("SELECT job_key, url FROM jobs ORDER BY job_key")
+                tuple(r)
+                for r in conn.exec_driver_sql("SELECT job_key, url FROM jobs ORDER BY job_key")
             ],
         }
 
@@ -905,7 +920,7 @@ def test_upsert_job_strips_metadata_and_replaces_existing_blanks(tmp_path):
             salary_range="  $100k  ",
             seen_at="2026-10-01",
         )
-        conn.execute(
+        conn.exec_driver_sql(
             "UPDATE jobs SET company = '', title = '', salary_range = '' WHERE job_key = ?", (key,)
         )
         ledger.upsert_job(
@@ -916,9 +931,9 @@ def test_upsert_job_strips_metadata_and_replaces_existing_blanks(tmp_path):
             salary_range="$120k",
             seen_at="2026-10-02",
         )
-        row = conn.execute(
+        row = conn.exec_driver_sql(
             "SELECT company, title, salary_range FROM jobs WHERE job_key = ?", (key,)
-        ).fetchone()
+        ).one()
     assert row == ("Beta", "Developer", "$120k")
 
 
@@ -1157,7 +1172,7 @@ def test_record_status_writes_job_and_event_in_one_transaction(tmp_path):
             pytest.raises(sqlite3.OperationalError),
         ):
             ledger.record_status(conn, _update(url="https://a.com/1", company="A", title="E"))
-        jobs = conn.execute("SELECT COUNT(*) FROM jobs").fetchone()
+        jobs = conn.exec_driver_sql("SELECT COUNT(*) FROM jobs").one()
 
     assert jobs == (0,)
 
@@ -1230,7 +1245,9 @@ def test_runs_with_basic_and_week_date_timestamps_order_by_instant(tmp_path):
     with closing(ledger.connect(tmp_path / "l.db")) as conn:
         ledger.record_run(conn, basic)
         ledger.record_run(conn, week)
-        stored = conn.execute("SELECT finalized_at FROM runs ORDER BY session_id").fetchall()
+        stored = conn.exec_driver_sql(
+            "SELECT finalized_at FROM runs ORDER BY session_id"
+        ).fetchall()
         row = ledger.export_rows(conn)[0]
         found = ledger.find_job(conn, url="https://jobs.example.com/a", company=None, title=None)
     assert (stored, row["Resume PDF"], (found["score_before"], found["score_after"])) == (
@@ -1244,7 +1261,7 @@ def test_imported_run_stores_canonical_timestamp(tmp_path):
     run = _run("imp").model_copy(update={"timestamp": "2026-10-01T12:00:00-07:00"})
     with closing(ledger.connect(tmp_path / "l.db")) as conn:
         ledger.record_imported_run_if_absent(conn, run)
-        stored = conn.execute("SELECT finalized_at FROM runs").fetchone()
+        stored = conn.exec_driver_sql("SELECT finalized_at FROM runs").one()
     assert stored == ("2026-10-01T19:00:00+00:00",)
 
 
@@ -1252,8 +1269,8 @@ def test_record_status_without_url_reuses_job_matching_company_and_title(tmp_pat
     with closing(ledger.connect(tmp_path / "l.db")) as conn:
         for day, company in (("2026-10-01", "MÜNCHEN GmbH"), ("2026-10-02", "münchen gmbh")):
             ledger.record_status(conn, _update(recorded_at=day, company=company, title="Engineer"))
-        jobs = conn.execute("SELECT COUNT(*) FROM jobs").fetchone()
-        events = conn.execute("SELECT COUNT(*) FROM status_events").fetchone()
+        jobs = conn.exec_driver_sql("SELECT COUNT(*) FROM jobs").one()
+        events = conn.exec_driver_sql("SELECT COUNT(*) FROM status_events").one()
     assert (jobs, events) == ((1,), (2,))
 
 
@@ -1320,7 +1337,7 @@ def test_record_status_with_url_reuses_same_name_job_without_url(tmp_path):
                 recorded_at="2026-10-02",
             ),
         )
-        jobs = [tuple(r) for r in conn.execute("SELECT job_key, url FROM jobs")]
+        jobs = [tuple(r) for r in conn.exec_driver_sql("SELECT job_key, url FROM jobs")]
         by_url = ledger.find_job(conn, url="https://jobs.acme.com/1", company=None, title=None)
         by_name = ledger.find_job(conn, url="https://other.com/9", company="Acme", title="Engineer")
 
@@ -1348,7 +1365,7 @@ def test_record_run_with_url_joins_same_name_pasted_job(tmp_path):
                 }
             ),
         )
-        jobs = [tuple(r) for r in conn.execute("SELECT job_key, url FROM jobs")]
+        jobs = [tuple(r) for r in conn.exec_driver_sql("SELECT job_key, url FROM jobs")]
         found = ledger.find_job(conn, url="https://jobs.acme.com/1", company=None, title=None)
 
     pasted = ledger_keys.job_key(None, "Acme", "Engineer")
@@ -1434,7 +1451,9 @@ def test_record_status_prefers_existing_url_key_over_same_name_pasted_job(tmp_pa
                 recorded_at="2026-10-02",
             ),
         )
-        jobs = [tuple(r) for r in conn.execute("SELECT job_key, url FROM jobs ORDER BY job_key")]
+        jobs = [
+            tuple(r) for r in conn.exec_driver_sql("SELECT job_key, url FROM jobs ORDER BY job_key")
+        ]
         found = ledger.find_job(conn, url=url, company=None, title=None)
 
     assert (jobs, found["job_key"], found["status"]) == (
@@ -1461,8 +1480,10 @@ def test_record_run_prefers_existing_url_key_over_same_name_pasted_job(tmp_path)
                 }
             ),
         )
-        jobs = [tuple(r) for r in conn.execute("SELECT job_key, url FROM jobs ORDER BY job_key")]
-        runs = [tuple(r) for r in conn.execute("SELECT session_id, job_key FROM runs")]
+        jobs = [
+            tuple(r) for r in conn.exec_driver_sql("SELECT job_key, url FROM jobs ORDER BY job_key")
+        ]
+        runs = [tuple(r) for r in conn.exec_driver_sql("SELECT session_id, job_key FROM runs")]
         found = ledger.find_job(conn, url=url, company=None, title=None)
 
     assert (jobs, runs, found["job_key"], found["status"], found["score_after"]) == (
@@ -1635,7 +1656,7 @@ def test_record_status_by_job_key_ignores_a_placeholder_salary(tmp_path):
                 conn,
                 _update(job_key=key, salary_range=salary, status="Seen", recorded_at="2026-10-02"),
             )
-        stored = conn.execute("SELECT salary_range FROM jobs").fetchall()
+        stored = conn.exec_driver_sql("SELECT salary_range FROM jobs").fetchall()
     assert stored == [("$150K-$180K",)]
 
 
@@ -1656,9 +1677,9 @@ def test_record_status_by_pasted_job_key_fills_blank_job_metadata(tmp_path):
                 recorded_at="2026-10-02",
             ),
         )
-        stored = conn.execute(
+        stored = conn.exec_driver_sql(
             "SELECT job_key, url, company, title FROM jobs WHERE job_key = ?", (key,)
-        ).fetchone()
+        ).one()
     assert stored == (key, "https://jobs.acme.com/engineer", "Acme", "Engineer")
 
 
@@ -1682,7 +1703,9 @@ def test_record_status_by_url_lands_on_the_pasted_job_that_has_that_url(tmp_path
             conn, _update(job_key=key, url="https://acme.com/jobs/9", status="Seen")
         )
         ledger.record_status(conn, _update(url="https://acme.com/jobs/9", status="Applied"))
-        rows = conn.execute("SELECT job_key, status FROM status_events ORDER BY id").fetchall()
+        rows = conn.exec_driver_sql(
+            "SELECT job_key, status FROM status_events ORDER BY id"
+        ).fetchall()
     assert rows == [(key, "Seen"), (key, "Applied")]
 
 
@@ -1697,8 +1720,8 @@ def test_run_after_status_url_assignment_uses_the_pasted_job(tmp_path):
             _update(job_key=pasted_key, url=url, status="Applied", recorded_at="2026-10-02"),
         )
         ledger.record_run(conn, run)
-        jobs = conn.execute("SELECT job_key, url FROM jobs").fetchall()
-        runs = conn.execute("SELECT job_key FROM runs").fetchall()
+        jobs = conn.exec_driver_sql("SELECT job_key, url FROM jobs").fetchall()
+        runs = conn.exec_driver_sql("SELECT job_key FROM runs").fetchall()
         found = ledger.find_job(conn, url=url, company=None, title=None)
 
     assert (jobs, runs, found) == (
@@ -1732,8 +1755,8 @@ def test_status_url_assignment_moves_url_job_runs_to_the_pasted_job(tmp_path):
             conn,
             _update(job_key=pasted_key, url=url, status="Applied", recorded_at="2026-10-02"),
         )
-        jobs = conn.execute("SELECT job_key, url FROM jobs").fetchall()
-        runs = conn.execute("SELECT job_key FROM runs").fetchall()
+        jobs = conn.exec_driver_sql("SELECT job_key, url FROM jobs").fetchall()
+        runs = conn.exec_driver_sql("SELECT job_key FROM runs").fetchall()
         found = ledger.find_job(conn, url=url, company=None, title=None)
 
     assert (jobs, runs, found) == (
@@ -1782,8 +1805,8 @@ def test_status_url_assignment_keeps_a_different_url_job_and_its_runs(tmp_path):
             conn,
             _update(job_key=pasted_key, url=run_url, status="Applied", recorded_at="2026-10-02"),
         )
-        jobs = conn.execute("SELECT job_key, url FROM jobs ORDER BY job_key").fetchall()
-        runs = conn.execute("SELECT job_key FROM runs ORDER BY job_key").fetchall()
+        jobs = conn.exec_driver_sql("SELECT job_key, url FROM jobs ORDER BY job_key").fetchall()
+        runs = conn.exec_driver_sql("SELECT job_key FROM runs ORDER BY job_key").fetchall()
 
     assert (jobs, runs) == (
         [(run_url, run_url), (pasted_key, target_url)],
@@ -1808,7 +1831,7 @@ def test_status_url_assignment_keeps_the_url_jobs_salary_range(tmp_path):
         ledger.record_status(conn, _update(company="Acme", title="Engineer", status="Seen"))
         ledger.record_run(conn, run)
         ledger.record_status(conn, _update(job_key=pasted_key, url=url, status="Applied"))
-        jobs = conn.execute("SELECT job_key, salary_range FROM jobs").fetchall()
+        jobs = conn.exec_driver_sql("SELECT job_key, salary_range FROM jobs").fetchall()
     assert jobs == [(pasted_key, "150000-200000")]
 
 
@@ -1822,7 +1845,7 @@ def test_status_url_assignment_keeps_job_with_a_different_url(tmp_path):
             conn,
             _update(job_key=other, url=url, status="Applied", recorded_at="2026-10-03"),
         )
-        jobs = conn.execute("SELECT job_key, url FROM jobs ORDER BY job_key").fetchall()
+        jobs = conn.exec_driver_sql("SELECT job_key, url FROM jobs ORDER BY job_key").fetchall()
 
     assert jobs == [(url, url), (other, other)]
 
@@ -1837,7 +1860,7 @@ def test_status_url_assignment_moves_url_job_status_events(tmp_path):
             conn,
             _update(job_key=pasted_key, url=url, status="Applied", recorded_at="2026-10-03"),
         )
-        jobs = conn.execute("SELECT job_key FROM jobs").fetchall()
+        jobs = conn.exec_driver_sql("SELECT job_key FROM jobs").fetchall()
         found = ledger.find_job(conn, url=url, company=None, title=None)
 
     assert (jobs, found["status"]) == ([(pasted_key,)], "Applied")

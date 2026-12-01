@@ -58,7 +58,7 @@ def _expected_keywords(board: str, source: dict) -> dict:
 def _ledger_keywords(session_id: str) -> dict | None:
     try:
         with closing(ledger.connect(paths.ledger_path())) as conn:
-            row = conn.execute(
+            row = conn.exec_driver_sql(
                 "SELECT keywords FROM runs WHERE session_id = ?", (session_id,)
             ).fetchone()
     except (sqlite3.Error, OSError) as exc:

@@ -1635,7 +1635,7 @@ def test_rank_project_candidates_matches_body_and_tags_not_raw_frontmatter(tmp_p
 
 def _ledger_has_run(ledger_path: str, session_id: str) -> bool:
     with closing(ledger.connect(Path(ledger_path))) as conn:
-        return conn.execute(
+        return conn.exec_driver_sql(
             "SELECT 1 FROM runs WHERE session_id = ?", (session_id,)
         ).fetchone() == (1,)
 

@@ -171,9 +171,9 @@ def test_report_includes_render_warnings_as_notes():
 
 def _ledger_run(session_id: str) -> dict:
     with closing(ledger.connect(paths.ledger_path())) as conn:
-        scores, outcome = conn.execute(
+        scores, outcome = conn.exec_driver_sql(
             "SELECT scores, outcome FROM runs WHERE session_id = ?", (session_id,)
-        ).fetchone()
+        ).one()
     return {"scores": json.loads(scores), "outcome": json.loads(outcome)}
 
 

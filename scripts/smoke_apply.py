@@ -134,7 +134,7 @@ def main():
 
         # Phase 4: read the score delta from the ledger
         with closing(ledger.connect()) as conn:
-            row = conn.execute(
+            row = conn.exec_driver_sql(
                 "SELECT json_extract(scores, '$.delta') FROM runs WHERE session_id = ?",
                 (session_id,),
             ).fetchone()
