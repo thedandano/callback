@@ -72,8 +72,11 @@ async def migrate_storage(
     plan plus a one-time confirm_token (valid 10 minutes, tied to that plan). Show the plan to
     the user and get an explicit yes before the second step. Then call with dry_run=false and
     the confirm_token. If the host can ask the user directly, the user is asked again and a
-    no cancels. A backup tarball is written first. This release only stamps the database
-    schema; it does not copy profile data. The tool takes no secrets.
+    no cancels. A backup tarball is written first. The run then upgrades the database schema,
+    copies the profile (wiki pages, stories, documents, resume list) into the database,
+    checks the copy (count and SHA-256), and renames the old profile files to
+    <name>.migrated-<time>. Restart callback afterwards (restart the MCP host). The tool
+    takes no secrets.
     Error codes: unsupported_action, migration_confirm_required, migration_declined,
     migration_failed.
     """

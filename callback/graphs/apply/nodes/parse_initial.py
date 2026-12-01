@@ -10,7 +10,6 @@ from callback.config.observability import record_decision, trace_node
 from callback.graphs.node_log import log_enter
 from callback.models.section_map import SectionMap
 from callback.models.state import ApplyState
-from callback.repositories import story_migration
 from callback.repositories.resumes import ResumeNotFoundError
 from callback.repositories.storage import get_storage
 from callback.services import extractor as resume_extractor
@@ -56,7 +55,7 @@ def parse_initial(state: ApplyState) -> dict:
 
     # The apply path may be the first thing run after an upgrade; legacy story
     # pages must carry frontmatter before submit_keywords ranks them.
-    story_migration.migrate_legacy_stories(state.resume_label)
+    get_storage().profile.migrate_legacy_stories(state.resume_label)
     sections_json, wiki_index, sections_text = _load_wiki_sections(state.resume_label)
     base: dict = {}
     if sections_json:

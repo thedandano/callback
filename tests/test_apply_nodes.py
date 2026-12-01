@@ -20,11 +20,10 @@ from callback.graphs.apply.nodes.render import render
 from callback.graphs.apply.nodes.score_final import score_final
 from callback.graphs.apply.nodes.score_initial import score_initial
 from callback.graphs.apply.nodes.tailor import tailor
-from callback.models.profile import CreatedStory
 from callback.models.section_map import ContactInfo, ExperienceEntry, SectionMap
 from callback.models.state import ApplyState
 from callback.models.tailored_resume import TailoredResume
-from callback.repositories import ledger, stories
+from callback.repositories import ledger
 from callback.repositories.wiki import WikiStore
 from callback.services.experience_years import candidate_experience_years
 
@@ -460,7 +459,7 @@ class TestCandidateExperienceYears:
         assert candidate_experience_years(experience) is None
 
 
-def test_parse_initial_migrates_legacy_stories_before_reading_the_wiki(tmp_path, monkeypatch):
+def test_parse_initial_leaves_legacy_stories_for_callback_migrate(tmp_path, monkeypatch):
 
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
     monkeypatch.setattr("callback.config.paths.wiki_dir", lambda: tmp_path / "wiki")
@@ -482,11 +481,18 @@ def test_parse_initial_migrates_legacy_stories_before_reading_the_wiki(tmp_path,
     )
     WikiStore().write_page("primary", "experience/story-001.md", "# Python — Sbi\n\nold render\n")
 
+    before = (data_dir / "accomplishments.json").read_text()
+
     parse_initial(ApplyState(session_id="s", resume_label="primary"))
 
-    listed, warnings = stories.list_stories("primary")
-    actual = {"stories": listed, "warnings": warnings}
-    expected = {"stories": [CreatedStory(**legacy)], "warnings": []}
+    actual = {
+        "json": (data_dir / "accomplishments.json").read_text(),
+        "page": WikiStore().read_pages("primary", ["experience/story-001.md"]),
+    }
+    expected = {
+        "json": before,
+        "page": {"experience/story-001.md": "# Python — Sbi\n\nold render\n"},
+    }
     assert actual == expected
 
 

@@ -459,6 +459,7 @@
       "job_key": null,
       "score_before": null,
       "score_after": null,
+      "pdf_key": null,
       "matched_by": null,
       "company_jobs": []
     }

@@ -41,6 +41,7 @@ def finalize(state: ApplyState) -> dict:
             keywords=state.keywords,
             tailored_resume_text=_resolve_tailored_text(state),
             pdf_path=state.pdf_path,
+            pdf_key=state.pdf_key,
             render_page_count=state.render_page_count,
             render_warnings=state.render_warnings or [],
             scores={

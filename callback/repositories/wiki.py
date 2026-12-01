@@ -107,5 +107,6 @@ class WikiStore:
         result = {}
         for page_id in page_ids:
             p = self._page_path(resume_label, page_id)
-            result[page_id] = p.read_text(encoding="utf-8") if p.is_file() else ""
+            # Raw bytes: read_text turns CRLF into LF; the database keeps the text as written.
+            result[page_id] = p.read_bytes().decode("utf-8") if p.is_file() else ""
         return result

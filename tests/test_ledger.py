@@ -968,6 +968,7 @@ def test_find_job_returns_latest_status_or_not_found(tmp_path):
         "job_key": "https://a.com/1",
         "score_before": None,
         "score_after": None,
+        "pdf_key": None,
     }
     none = {
         "found": False,
@@ -980,6 +981,7 @@ def test_find_job_returns_latest_status_or_not_found(tmp_path):
         "job_key": None,
         "score_before": None,
         "score_after": None,
+        "pdf_key": None,
     }
     mine = {
         "job_key": "https://a.com/1",
@@ -1032,6 +1034,7 @@ def test_find_job_normalizes_unicode_and_whitespace_and_returns_run_scores(tmp_p
         "job_key": "https://jobs.example.com/a",
         "score_before": 50.0,
         "score_after": 70.0,
+        "pdf_key": None,
         "matched_by": "company_title",
         "company_jobs": [],
     }
@@ -1067,6 +1070,7 @@ def test_find_job_reports_prior_submission_after_a_later_non_submission_status(t
             "job_key": "https://a.com/submitted",
             "score_before": None,
             "score_after": None,
+            "pdf_key": None,
             "matched_by": "key",
             "company_jobs": [],
         },
@@ -1081,6 +1085,7 @@ def test_find_job_reports_prior_submission_after_a_later_non_submission_status(t
             "job_key": "https://a.com/review",
             "score_before": None,
             "score_after": None,
+            "pdf_key": None,
             "matched_by": "key",
             "company_jobs": [],
         },
@@ -1406,6 +1411,7 @@ def test_find_job_and_record_status_reject_ambiguous_company_title(tmp_path):
         "job_key": None,
         "score_before": None,
         "score_after": None,
+        "pdf_key": None,
         "matched_by": "company_title_ambiguous",
     }
     expected_jobs = {
@@ -1587,6 +1593,7 @@ def test_find_job_url_less_lookup_flags_pasted_and_url_twins_as_ambiguous(tmp_pa
         "job_key": None,
         "score_before": None,
         "score_after": None,
+        "pdf_key": None,
         "matched_by": "company_title_ambiguous",
     }
     expected_jobs = {
@@ -1738,6 +1745,7 @@ def test_run_after_status_url_assignment_uses_the_pasted_job(tmp_path):
             "job_key": pasted_key,
             "score_before": 50.0,
             "score_after": 70.0,
+            "pdf_key": None,
             "matched_by": "key",
             "company_jobs": [],
         },
@@ -1773,6 +1781,7 @@ def test_status_url_assignment_moves_url_job_runs_to_the_pasted_job(tmp_path):
             "job_key": pasted_key,
             "score_before": 50.0,
             "score_after": 70.0,
+            "pdf_key": None,
             "matched_by": "key",
             "company_jobs": [],
         },

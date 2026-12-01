@@ -2701,6 +2701,7 @@ async def test_ledger_tools_record_find_and_export(tmp_path):
             "job_key": "https://a.com/1",
             "score_before": None,
             "score_after": None,
+            "pdf_key": None,
             "matched_by": "key",
             "company_jobs": [],
         },

@@ -159,7 +159,7 @@ class TestOnboard:
         text = AccomplishmentsStore(base_dir=tmp_path / "callback").load_onboard_text()
         assert text == "I love building distributed systems."
 
-    def test_onboard_migrates_legacy_stories_from_accomplishments_json(self, tmp_path, monkeypatch):
+    def test_onboard_leaves_legacy_stories_for_callback_migrate(self, tmp_path, monkeypatch):
         monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
         monkeypatch.setattr("callback.config.paths.wiki_dir", lambda: tmp_path / "profile-wiki")
 
@@ -185,12 +185,11 @@ class TestOnboard:
         page = tmp_path / "profile-wiki" / "primary" / "experience" / "story-001.md"
         actual = {
             "intake_stories": result["intake"]["stories"],
-            "page_has_frontmatter": page.is_file() and page.read_text().startswith("---\n"),
+            "page_written": page.exists(),
+            "json_kept": "created_stories"
+            in json.loads((accomplishments_dir / "accomplishments.json").read_text()),
         }
-        expected = {
-            "intake_stories": [CreatedStory(**legacy_story).model_dump()],
-            "page_has_frontmatter": True,
-        }
+        expected = {"intake_stories": [], "page_written": False, "json_kept": True}
         assert actual == expected
 
 
@@ -455,8 +454,8 @@ class TestReplaceResume:
         assert list(paths.inputs_dir().glob("*.staging")) == []
 
 
-class TestCreateStoryMigratesFirst:
-    def test_create_story_does_not_claim_a_legacy_story_id(self, tmp_path, monkeypatch):
+class TestCreateStoryKeepsLegacyIds:
+    def test_create_story_does_not_claim_a_legacy_story_id_or_move_it(self, tmp_path, monkeypatch):
         monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
         monkeypatch.setattr("callback.config.paths.wiki_dir", lambda: tmp_path / "profile-wiki")
         monkeypatch.setattr(
@@ -475,14 +474,8 @@ class TestCreateStoryMigratesFirst:
         actual = {
             "new_id": result["intake"]["story_id"],
             "ids": [s.id for s in listed],
-            "legacy_skill": listed[0].primary_skill,
-            "json_dropped": "created_stories"
-            not in json.loads((data_dir / "accomplishments.json").read_text()),
+            "json_kept": "created_stories"
+            in json.loads((data_dir / "accomplishments.json").read_text()),
         }
-        expected = {
-            "new_id": "story-002",
-            "ids": ["story-001", "story-002"],
-            "legacy_skill": "Legacy",
-            "json_dropped": True,
-        }
+        expected = {"new_id": "story-002", "ids": ["story-002"], "json_kept": True}
         assert actual == expected

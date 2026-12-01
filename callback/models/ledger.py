@@ -24,6 +24,7 @@ class RunRecord(BaseModel):
     keywords: dict | None = None
     tailored_resume_text: str | None = None
     pdf_path: str | None = None
+    pdf_key: str | None = None
     render_page_count: int | None = None
     render_warnings: list = []
     scores: dict = {}
@@ -37,6 +38,13 @@ class RunRecord(BaseModel):
     @property
     def title(self) -> str | None:
         return _text_field(self.keywords, "title")
+
+
+class RecordedPdf(NamedTuple):
+    """Where a run's PDF is recorded: its blob key (newer runs) and its local path."""
+
+    pdf_key: str | None
+    pdf_path: str | None
 
 
 class JobNameMatch(NamedTuple):

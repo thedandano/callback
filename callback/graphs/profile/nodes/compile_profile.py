@@ -7,7 +7,6 @@ from callback.graphs.node_log import log_enter
 from callback.graphs.profile.registered_label import registered_label
 from callback.models.section_map import SectionMap
 from callback.models.state import ProfileState
-from callback.repositories import story_migration
 from callback.repositories.storage import get_storage
 from callback.services.profilecompiler import compile_profile as build_profile
 from callback.services.wikirenderer import render_index
@@ -35,7 +34,7 @@ def _resume_skills(label: str) -> list[str]:
 def compile_profile(state: ProfileState) -> dict:
     log_enter(logger, "compile_profile", state)
     label = registered_label(state.resume_label)
-    story_migration.migrate_legacy_stories(label)
+    get_storage().profile.migrate_legacy_stories(label)
     story_list, page_warnings = get_storage().profile.list_stories(label)
     host_tags = list(state.host_tags or [])
     resume_skills = _resume_skills(label)
