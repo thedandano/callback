@@ -1,7 +1,5 @@
 """MCP tool `migrate_storage`."""
 
-from dataclasses import dataclass
-
 from fastmcp import Context
 from fastmcp.server.elicitation import AcceptedElicitation
 from mcp.shared.exceptions import McpError
@@ -9,7 +7,7 @@ from mcp.types import ClientCapabilities, ElicitationCapability
 
 from callback.config.logging import log
 from callback.models.envelope import Notice, err, ok
-from callback.repositories import migrate, move, remote_config
+from callback.repositories import migrate, move
 from callback.repositories import storage as storage_factory
 from callback.repositories.ports import StorageError, StorageNotConfigured
 from callback.services.profile_rebuild import rebuild_derived
@@ -22,19 +20,6 @@ _RELAY_NOTICE = Notice(
     message="Show the migration report in data.report to the user.",
     user_action="Relay data.report, including the backup path and the undo steps.",
 )
-
-
-@dataclass
-class RemoteStorageForm:
-    """The form the host shows the user. The answers go to this server, never to the agent."""
-
-    database_url: str  # without the password, e.g. postgresql://user@host:5432/callback
-    database_password: str
-    bucket: str
-    access_key_id: str
-    secret_access_key: str
-    endpoint: str = ""  # empty for AWS S3; the URL for R2 or MinIO
-    prefix: str = "callback"
 
 
 def _error(code: str, message: str, host_action: str | None = None) -> dict:
@@ -89,46 +74,14 @@ async def _ask_user(ctx: Context | None, plan: migrate.Plan | move.MovePlan) -> 
     return "yes" if isinstance(answer, AcceptedElicitation) and answer.data == "yes" else "no"
 
 
-async def _ask_remote_settings(ctx: Context) -> dict | None:
-    """Ask the user (not the agent) for the remote settings and save them. None means saved."""
-    log("INFO", {"event": "migrate_remote_settings", "path": "elicitation"})
-    try:
-        answer = await ctx.elicit(
-            "callback needs your remote storage settings to move data. They are saved to your "
-            "private settings file and are never shown to the assistant.",
-            response_type=RemoteStorageForm,
-        )
-    except (McpError, RuntimeError) as exc:
-        log("WARNING", {"event": "migrate_elicit_failed", "error": str(exc)})
-        return _not_configured(f"the host could not ask for the remote settings: {exc}")
-    if not isinstance(answer, AcceptedElicitation):
-        return _not_configured("the remote settings were not provided")
-    form = answer.data
-    try:
-        values = remote_config.remote_env_values(
-            database_url=form.database_url,
-            password=form.database_password,
-            bucket=form.bucket,
-            prefix=form.prefix,
-            endpoint=form.endpoint,
-            access_key_id=form.access_key_id,
-            secret_access_key=form.secret_access_key,
-        )
-    except remote_config.RemoteConfigError as exc:
-        return _not_configured(str(exc))
-    remote_config.save_remote_settings(values)
-    return None
-
-
-async def _ensure_remote_settings(ctx: Context | None) -> dict | None:
-    """None when the remote settings are in place; else the reply to return."""
+def _ensure_remote_settings() -> dict | None:
+    """None when the remote settings are in place. Secrets are never collected here: a host
+    shows form answers in clear text and may keep them, so the user runs the CLI instead."""
     try:
         storage_factory.remote_settings()
     except StorageNotConfigured as exc:
-        if ctx is None or not _supports_elicitation(ctx):
-            log("INFO", {"event": "migrate_remote_settings", "path": "instructed_cli"})
-            return _not_configured(f"{exc}; the tool takes no secrets, so use the CLI")
-        return await _ask_remote_settings(ctx)
+        log("INFO", {"event": "migrate_remote_settings", "path": "instructed_cli"})
+        return _not_configured(f"{exc}; this tool never takes secrets, so use the CLI")
     return None
 
 
@@ -150,11 +103,11 @@ def _confirm_required(exc: migrate.MigrationConfirmError) -> dict:
     )
 
 
-async def _settings_gate(action: str, ctx: Context | None) -> dict | None:
+def _settings_gate(action: str) -> dict | None:
     """Moves to or from the remote need its settings; the old-profile copy and a no-op do not."""
     if action == _LEGACY or move.already_local(action):
         return None
-    return await _ensure_remote_settings(ctx)
+    return _ensure_remote_settings()
 
 
 async def _run_confirmed(
@@ -183,8 +136,9 @@ async def migrate_storage(
     to_remote (copy everything local to the user's Postgres database and bucket, then switch
     to remote), to_local (copy the remote back and switch to local), and merge_into_remote
     (add this machine's local data to a remote another machine already uses; clashing stories
-    are renumbered). Nothing is ever deleted from the source. If the remote settings are
-    missing the user is asked for them in the host's own form; the answers never reach you.
+    are renumbered). Nothing is ever deleted from the source. If the remote settings
+    are missing you get storage_not_configured: the user must run `callback config storage
+    remote` in a terminal (this tool never takes secrets).
 
     Two steps. First call with dry_run=true (the default): it writes nothing and returns the
     plan plus a one-time confirm_token (valid 10 minutes, tied to that plan). Show the plan to
@@ -201,7 +155,7 @@ async def migrate_storage(
     if action not in _ACTIONS:
         return _error("unsupported_action", f"action must be one of {list(_ACTIONS)}")
     try:
-        if (refusal := await _settings_gate(action, ctx)) is not None:
+        if (refusal := _settings_gate(action)) is not None:
             return refusal
         plan = _make_plan(action)
         if dry_run:

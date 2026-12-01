@@ -32,6 +32,7 @@ from callback.repositories.ports import (
     LedgerRepo,
     ProfileRepo,
     StorageConfigUnsafe,
+    StorageMigratedRestart,
     StorageNotConfigured,
 )
 
@@ -55,13 +56,16 @@ class Storage:
     profile: ProfileRepo
     ledger: LedgerRepo
     blobs: BlobStore
+    mode: str = "local"  # the mode this process started with
 
     def notices(self) -> list[Notice]:
         """Notices for the host to relay to the user.
 
         Raises `StorageMigratedRestart` when this process still holds the file adapter after
-        `callback migrate` moved the profile into the database (review B4).
+        `callback migrate` moved the profile into the database (review B4), or when
+        `callback migrate --to ...` switched `CALLBACK_STORAGE` after this process started.
         """
+        refuse_if_mode_switched(self.mode)
         if isinstance(self.profile, LegacyFileProfile):
             refuse_if_migrated()
         return notices()
@@ -254,7 +258,44 @@ def notices() -> list[Notice]:
     return found + _legacy_story_notice()
 
 
+_mode_checks: dict[str, tuple[float, str | None]] = {}
+
+
+def _settings_file_mode() -> str | None:
+    """CALLBACK_STORAGE as env.json holds it now, or None when the file does not say."""
+    try:
+        return settings.read_env_file().get(STORAGE_ENV, "").strip().lower() or None
+    except ValueError as exc:
+        logger.warning("settings file unreadable, so a storage switch cannot be detected: %s", exc)
+        return None
+
+
+def refuse_if_mode_switched(started: str) -> None:
+    """Refuse when env.json now names another storage mode than this process started with.
+
+    `callback migrate --to remote|local` rewrites env.json; a server that keeps its cached
+    store would go on writing to the old one and the two would diverge. Per machine only.
+    Remote mode reads the file at most once per `REMOTE_STAMP_TTL_S`, like the schema stamp.
+    """
+    cached = _mode_checks.get(started)
+    if started == "remote" and cached is not None and _now() - cached[0] < REMOTE_STAMP_TTL_S:
+        now_mode = cached[1]
+    else:
+        now_mode = _settings_file_mode()
+        _mode_checks[started] = (_now(), now_mode)
+    if now_mode is not None and now_mode != started:
+        raise StorageMigratedRestart(
+            f"storage was switched from {started} to {now_mode} while this server ran; "
+            "restart your MCP host so it uses the new store"
+        )
+
+
 @lru_cache(maxsize=1)
 def get_storage() -> Storage:
     blobs = build_blobs()
-    return Storage(profile=build_profile(blobs), ledger=build_ledger(), blobs=blobs)
+    return Storage(
+        profile=build_profile(blobs),
+        ledger=build_ledger(),
+        blobs=blobs,
+        mode=storage_mode_label(),
+    )

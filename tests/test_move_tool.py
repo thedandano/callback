@@ -8,16 +8,18 @@ may appear in a reply, a log line or a trace payload.
 import asyncio
 import json
 import logging
-import os
 from types import SimpleNamespace
 
 import pytest
-from fastmcp.server.elicitation import AcceptedElicitation, DeclinedElicitation
+from fastmcp.server.elicitation import AcceptedElicitation
 
-from callback.config import observability, paths, settings
-from callback.repositories import move
+from callback.config import observability, settings
+from callback.repositories import move, remote_config
+from callback.repositories import storage as storage_factory
+from callback.repositories.ports import StorageMigratedRestart
 from callback.services.profile_rebuild import rebuild_derived
-from callback.tools.migrate_storage import RemoteStorageForm, migrate_storage
+from callback.tools.migrate_storage import migrate_storage
+from callback.tools.storage_notices import with_storage_notices
 from tests.fixtures_migrate import data_home, legacy_profile  # noqa: F401
 from tests.fixtures_move import (
     blank_remote_env,  # noqa: F401
@@ -34,13 +36,6 @@ from tests.fixtures_remote import (
 )
 
 SECRETS = (REMOTE_PASSWORD, REMOTE_SECRET_KEY, REMOTE_KEY_ID)
-FORM = RemoteStorageForm(
-    database_url="postgresql://callback@db.example.com:5432/callback",
-    database_password=REMOTE_PASSWORD,
-    bucket="callback-test",
-    access_key_id=REMOTE_KEY_ID,
-    secret_access_key=REMOTE_SECRET_KEY,
-)
 REMOTE_URL = f"postgresql://callback:{REMOTE_PASSWORD}@db.example.com:5432/callback"
 
 
@@ -85,7 +80,7 @@ def test_without_settings_and_without_elicitation_the_reply_names_the_cli(local_
             "message": (
                 "remote storage needs CALLBACK_DATABASE_URL, CALLBACK_BLOB_BUCKET, "
                 "CALLBACK_S3_ACCESS_KEY_ID, CALLBACK_S3_SECRET_ACCESS_KEY; run "
-                "`callback config storage remote`; the tool takes no secrets, so use the CLI"
+                "`callback config storage remote`; this tool never takes secrets, so use the CLI"
             ),
             "retriable": False,
             "host_action": (
@@ -95,81 +90,70 @@ def test_without_settings_and_without_elicitation_the_reply_names_the_cli(local_
     }
 
 
-def test_missing_settings_are_asked_of_the_user_and_saved_privately(
-    local_store, tmp_path, monkeypatch, caplog
-):
-    fake = fake_remote(tmp_path)
-    monkeypatch.setattr(move, "default_endpoints", lambda direction: to_remote_endpoints(fake))
-    ctx = _ctx(answers=[AcceptedElicitation(data=FORM)])
+def test_a_host_that_can_ask_is_still_never_asked_for_secrets(local_store, caplog):
+    asked = []
+
+    async def elicit(message, response_type):
+        asked.append(message)
+        return AcceptedElicitation(data="yes")
+
+    ctx = _ctx()
+    ctx.elicit = elicit
 
     with caplog.at_level(logging.DEBUG):
         reply = _call(action="to_remote", ctx=ctx)
 
-    saved = settings.read_env_file()
-    actual = (
-        reply["status"],
-        sorted(saved),
-        saved["CALLBACK_DATABASE_URL"] == REMOTE_URL,
-        oct(paths.env_file().stat().st_mode & 0o777),
-        os.environ["CALLBACK_S3_SECRET_ACCESS_KEY"] == REMOTE_SECRET_KEY,
-        _no_secret_anywhere(reply, caplog),
-    )
-    assert actual == (
-        "ok",
-        [
-            "CALLBACK_BLOB_BUCKET",
-            "CALLBACK_BLOB_PREFIX",
-            "CALLBACK_DATABASE_URL",
-            "CALLBACK_S3_ACCESS_KEY_ID",
-            "CALLBACK_S3_ENDPOINT",
-            "CALLBACK_S3_SECRET_ACCESS_KEY",
-        ],
-        True,
-        "0o600",
-        True,
-        True,
-    )
-
-
-def test_a_declined_settings_form_returns_storage_not_configured(local_store):
-    reply = _call(action="merge_into_remote", ctx=_ctx(answers=[DeclinedElicitation()]))
-
-    assert (reply["error"]["code"], reply["error"]["message"]) == (
-        "storage_not_configured",
-        "the remote settings were not provided",
-    )
-
-
-def test_a_form_with_a_password_in_the_url_is_refused_without_echoing_it(local_store, caplog):
-    bad = RemoteStorageForm(**{**FORM.__dict__, "database_url": REMOTE_URL})
-
-    reply = _call(action="to_remote", ctx=_ctx(answers=[AcceptedElicitation(data=bad)]))
-
     assert (
+        asked,
         reply["error"]["code"],
-        _no_secret_anywhere(reply, caplog),
         settings.read_env_file(),
+        _no_secret_anywhere(reply, caplog),
     ) == (
+        [],
         "storage_not_configured",
-        True,
         {},
-    )
-
-
-def test_a_broken_settings_form_falls_back_to_the_cli_message(local_store, caplog):
-    async def broken(message, response_type):
-        raise RuntimeError("the host dropped the form")
-
-    ctx = _ctx()
-    ctx.elicit = broken
-
-    with caplog.at_level(logging.WARNING):
-        reply = _call(action="to_remote", ctx=ctx)
-
-    assert (reply["error"]["code"], "migrate_elicit_failed" in caplog.text) == (
-        "storage_not_configured",
         True,
     )
+
+
+def test_a_switch_of_the_storage_mode_refuses_the_next_call_and_writes_nothing(
+    local_store, monkeypatch
+):
+    ran = []
+
+    def tool():
+        ran.append(1)
+        return {"status": "ok"}
+
+    guarded = with_storage_notices(tool)
+    first = guarded()
+    remote_config.set_storage_mode("remote")
+
+    second = guarded()
+
+    assert (first["status"], second["error"]["code"], ran) == (
+        "ok",
+        "storage_migrated_restart",
+        [1],
+    )
+
+
+def test_the_mode_check_is_quiet_when_env_json_does_not_name_a_mode(local_store):
+    guarded = with_storage_notices(lambda: {"status": "ok"})
+
+    assert [guarded()["status"], guarded()["status"]] == ["ok", "ok"]
+
+
+def test_remote_mode_rechecks_the_mode_at_most_once_a_minute(local_store, monkeypatch):
+    clock = [0.0]
+    monkeypatch.setattr(storage_factory, "_now", lambda: clock[0])
+    storage_factory.refuse_if_mode_switched("remote")
+    remote_config.set_storage_mode("local")
+
+    storage_factory.refuse_if_mode_switched("remote")
+    clock[0] = 61.0
+    with pytest.raises(StorageMigratedRestart):
+        storage_factory.refuse_if_mode_switched("remote")
 
 
 def test_dry_run_returns_a_plan_and_a_token_and_no_secret(configured, caplog):

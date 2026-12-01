@@ -33,9 +33,11 @@ def clear_remote_caches():
     """The remote engine and the 60 s stamp cache live for the process: reset them per test."""
     storage.remote_engine.cache_clear()
     storage._remote_revisions.clear()  # pyright: ignore[reportPrivateUsage]
+    storage._mode_checks.clear()  # pyright: ignore[reportPrivateUsage]
     yield
     storage.remote_engine.cache_clear()
     storage._remote_revisions.clear()  # pyright: ignore[reportPrivateUsage]
+    storage._mode_checks.clear()  # pyright: ignore[reportPrivateUsage]
 
 
 @pytest.fixture

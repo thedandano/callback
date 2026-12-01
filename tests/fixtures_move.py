@@ -58,8 +58,9 @@ class FolderBlobs:
         self._path(key).parent.mkdir(parents=True, exist_ok=True)
         return self._path(key)
 
-    def commit(self, key: str, path: Path) -> None:
+    def commit(self, key: str, path: Path) -> bool:
         self.put_file(key, path)
+        return True
 
     def put_file(self, key: str, path: Path) -> None:
         shutil.copy2(path, self.write_target(key))
