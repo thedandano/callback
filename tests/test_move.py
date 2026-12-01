@@ -242,7 +242,7 @@ def test_a_failed_verify_rolls_the_rows_back_and_sets_nothing(local_store, tmp_p
         raise MigrationDataError("the copy did not verify")
 
     monkeypatch.setattr(move_data, "verify_target", broken)
-    with pytest.raises(MigrationDataError):
+    with pytest.raises(migrate.MigrationIncomplete):
         move.run(plan, endpoints, NOW)
 
     actual = (move_data.has_data(move_data.read_rows(remote.engine)), _env_mode())

@@ -1041,7 +1041,7 @@ def _run_move(direction: str, *, dry_run: bool, yes: bool) -> None:
         migrate.MigrationConfirmError,
         OSError,
     ) as exc:
-        typer.echo(f"error: {exc} (nothing was changed unless a backup path is shown)", err=True)
+        typer.echo(f"error: {migrate.describe_failure(exc)}", err=True)
         raise typer.Exit(1) from exc
     for key, value in report.to_dict().items():
         typer.echo(f"{key}: {value}")
@@ -1087,7 +1087,7 @@ def migrate_cmd(
             raise typer.Exit(1)
         report = migrate.run_migration(plan)
     except (StorageError, migrate.MigrationBackupError, OSError) as exc:
-        typer.echo(f"error: {exc} (nothing was changed unless a backup path is shown)", err=True)
+        typer.echo(f"error: {migrate.describe_failure(exc)}", err=True)
         raise typer.Exit(1) from exc
     for key, value in report.to_dict().items():
         typer.echo(f"{key}: {value}")

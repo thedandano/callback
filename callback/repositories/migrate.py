@@ -20,7 +20,7 @@ import tarfile
 import tempfile
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -36,7 +36,7 @@ from callback.repositories import profile_copy, resumes, story_migration
 from callback.repositories.adapters.blob_local import LocalBlobs
 from callback.repositories.adapters.ledger_sql import storage_error
 from callback.repositories.ledger_schema import sqlite_engine
-from callback.repositories.ports import StorageSchemaNewer, StorageUnavailable
+from callback.repositories.ports import StorageError, StorageSchemaNewer, StorageUnavailable
 from callback.repositories.profile_copy import MigrationDataError
 
 BASELINE_REVISION = "0001"
@@ -69,6 +69,61 @@ class MigrationConfirmError(Exception):
 
 class MigrationBackupError(Exception):
     """The backup tarball could not be written or did not verify; nothing was changed."""
+
+
+class MigrationIncomplete(StorageError):  # noqa: N818 - says what state the run was left in
+    """A step failed after earlier steps had changed something; the message says what and how
+    to recover, so nobody is told "nothing was changed" when something was."""
+
+
+MIGRATION_ERRORS = (StorageError, MigrationBackupError, OSError)
+_RECOVERY = (
+    "The run is safe to repeat: fix the cause, then run the same command again. To undo "
+    "everything, restore the backup tarball over the data folder."
+)
+
+
+@dataclass
+class Progress:
+    """What a run has done so far, so a failure can report it accurately."""
+
+    recovery: str = _RECOVERY
+    backup: Path | None = None
+    done: list[str] = field(default_factory=list)
+    hints: list[str] = field(default_factory=list)
+    _current: tuple[str, bool] = ("", False)
+
+    def run[T](self, what: str, fn: Callable[..., T], *args: object, rolls_back: bool = False) -> T:
+        """Run one step; it counts as done only once it returns. `rolls_back` marks a step that
+        runs in one transaction, so a failure inside it keeps none of its data."""
+        self._current = (what, rolls_back)
+        result = fn(*args)
+        self.done.append(what)
+        return result
+
+    def failure(self, exc: Exception) -> MigrationIncomplete | None:
+        """The error to raise instead of `exc`, or None when nothing had been changed yet."""
+        if not self.done:
+            return None
+        what, rolls_back = self._current
+        failed = f"Failed while: {what}"
+        if rolls_back:
+            failed += " (rolled back: none of that step's data was kept)"
+        parts = [
+            f"{exc}.",
+            f"{failed}.",
+            f"Done and kept: {'; '.join(self.done)}.",
+            f"Backup: {self.backup or 'none was written (there was nothing to back up)'}.",
+            *(f"{hint}." for hint in self.hints),
+            self.recovery,
+        ]
+        return MigrationIncomplete(" ".join(parts))
+
+
+def describe_failure(exc: Exception) -> str:
+    """The text for a failed run: an incomplete run explains itself, any other error happened
+    before the run changed anything."""
+    return str(exc) if isinstance(exc, MigrationIncomplete) else f"{exc}; nothing was changed"
 
 
 @dataclass(frozen=True)
@@ -436,24 +491,30 @@ def _copy_profile(source: profile_copy.LegacyProfile, stamped_at: str) -> dict[s
     return source.counts()
 
 
-def run_migration(plan: Plan, now: datetime | None = None) -> Report:
-    """Back up, move stories, upgrade, copy and verify, retire the files, and report.
-
-    Aborts before any change when the backup fails or a legacy file cannot be read faithfully.
-    A mismatch in the copy rolls the data back and sets no stamp, so the run can be repeated.
-    """
-    if not plan.actions:
-        return Report(False, None, plan.detection.schema_revision, (), 0)
-    moment = now or datetime.now(UTC)
+def _run_steps(plan: Plan, moment: datetime, progress: Progress) -> Report:
     log("INFO", {"event": "migrate_plan", "plan_hash": plan.plan_hash, "actions": plan.actions})
     backup = write_backup(plan, moment)
+    progress.backup = backup
     log("INFO", {"event": "migrate_backup", "path": str(backup) if backup else None})
+    if backup:
+        progress.done.append("wrote the backup tarball")
     copying = plan.detection.profile_migrated_at is None
-    stories = _move_legacy_stories() if copying else 0
+    stories = 0
+    if copying:
+        stories = progress.run("moved legacy stories onto pages", _move_legacy_stories)
     source = profile_copy.read_legacy_profile() if copying else None
-    after = _upgrade_schema(plan.detection, backup)
-    copied = _copy_profile(source, moment.isoformat()) if source else None
-    retired = profile_copy.retire_legacy_files(moment.strftime("%Y%m%dT%H%M%SZ"))
+    after = progress.run("upgraded the schema", _upgrade_schema, plan.detection, backup)
+    copied = None
+    if source:
+        copied = progress.run(
+            "copied the profile into the database",
+            _copy_profile,
+            source,
+            moment.isoformat(),
+            rolls_back=True,
+        )
+    stamp = moment.strftime("%Y%m%dT%H%M%SZ")
+    retired = progress.run("renamed the legacy files", profile_copy.retire_legacy_files, stamp)
     log("INFO", {"event": "migrate_done", "schema_revision": after.schema_revision})
     return Report(
         True,
@@ -465,6 +526,25 @@ def run_migration(plan: Plan, now: datetime | None = None) -> Report:
         stories,
         retired,
     )
+
+
+def run_migration(plan: Plan, now: datetime | None = None) -> Report:
+    """Back up, move stories, upgrade, copy and verify, retire the files, and report.
+
+    Aborts before any change when the backup fails or a legacy file cannot be read faithfully.
+    A mismatch in the copy rolls the data back and sets no stamp, so the run can be repeated.
+    A failure after something changed raises `MigrationIncomplete` naming what was done, what
+    was rolled back, the backup path and the recovery step.
+    """
+    if not plan.actions:
+        return Report(False, None, plan.detection.schema_revision, (), 0)
+    progress = Progress()
+    try:
+        return _run_steps(plan, now or datetime.now(UTC), progress)
+    except MIGRATION_ERRORS as exc:
+        if (incomplete := progress.failure(exc)) is None:
+            raise
+        raise incomplete from exc
 
 
 def list_backups() -> list[str]:

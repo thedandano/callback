@@ -11,7 +11,7 @@ confirmed (tool) starts it, and the source is never deleted.
 - `to_local`: the reverse. The current `ledger.db` is moved aside (kept), a fresh one is built
   from the remote's rows, and the files come back to the local folders.
 - `merge_into_remote`: add this machine's local data to a remote another machine already uses
-  (see `move_merge`). The setting is not touched.
+  (see `move_merge`). The setting is switched to remote once the merge is checked.
 
 Order of a run: back up the local data, upgrade the target schema, upload the files and check
 each one (SHA-256), write all rows and the `profile_migrated_at` stamp in one transaction that
@@ -512,7 +512,23 @@ def _report(prepared: Prepared, backup: Path | None, revision: str | None) -> Mo
     )
 
 
-def _apply(prepared: Prepared, now: datetime, rebuild: Rebuild | None) -> MoveReport:
+_MOVE_RECOVERY = (
+    "The run is safe to repeat: fix the cause, then run the same command again; the target "
+    "keeps what was copied and nothing was deleted from the source."
+)
+
+
+def _move_aside(now: datetime, progress: migrate.Progress) -> None:
+    progress.run("moved ledger.db aside", _move_ledger_aside, now)
+    progress.hints.append(
+        f"The previous ledger is kept as ledger.db.replaced-{_stamp(now)} in {paths.data_dir()}. "
+        "To undo, delete the new ledger.db and rename that file back to ledger.db"
+    )
+
+
+def _apply_steps(
+    prepared: Prepared, now: datetime, rebuild: Rebuild | None, progress: migrate.Progress
+) -> MoveReport:
     eps = prepared.draft.endpoints
     log(
         "INFO",
@@ -524,22 +540,47 @@ def _apply(prepared: Prepared, now: datetime, rebuild: Rebuild | None) -> MoveRe
         },
     )
     backup = migrate.write_backup(migrate.Plan(migrate.detect(), ("move",)), now)
+    progress.backup = backup
     log("INFO", {"event": "migrate_backup", "path": str(backup) if backup else None})
+    if backup:
+        progress.done.append("wrote the backup tarball")
     if prepared.replace_ledger:
-        _move_ledger_aside(now)
-    revision = migrate.upgrade_engine(eps.target.engine)
+        _move_aside(now, progress)
+    revision = progress.run("upgraded the target schema", migrate.upgrade_engine, eps.target.engine)
     if prepared.copy:
         log("INFO", {"event": "migrate_apply", "actions": prepared.plan.actions})
-        move_blobs.execute_copies(prepared.draft.copies, eps.source.blobs, eps.target.blobs)
-        _write_rows(eps.target.engine, prepared, now)
-        _rebuild(prepared, rebuild)
+        progress.run(
+            "copied the files",
+            move_blobs.execute_copies,
+            prepared.draft.copies,
+            eps.source.blobs,
+            eps.target.blobs,
+        )
+        progress.run(
+            "wrote the rows", _write_rows, eps.target.engine, prepared, now, rolls_back=True
+        )
+        progress.run("rebuilt the derived profile pages", _rebuild, prepared, rebuild)
     if prepared.set_mode:
-        remote_config.set_storage_mode(prepared.set_mode)
+        progress.run(
+            f"set CALLBACK_STORAGE={prepared.set_mode}",
+            remote_config.set_storage_mode,
+            prepared.set_mode,
+        )
     log(
         "INFO",
         {"event": "migrate_done", "direction": prepared.direction, "schema_revision": revision},
     )
     return _report(prepared, backup, revision)
+
+
+def _apply(prepared: Prepared, now: datetime, rebuild: Rebuild | None) -> MoveReport:
+    progress = migrate.Progress(recovery=_MOVE_RECOVERY)
+    try:
+        return _apply_steps(prepared, now, rebuild, progress)
+    except migrate.MIGRATION_ERRORS as exc:
+        if (incomplete := progress.failure(exc)) is None:
+            raise
+        raise incomplete from exc
 
 
 def _unchanged(plan: MovePlan) -> MoveReport:
