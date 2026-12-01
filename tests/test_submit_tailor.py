@@ -1069,5 +1069,6 @@ def test_submit_tailor_artifacts_report_the_ledger_path(tmp_path):
 
     assert _submit_tailor_artifacts(final) == {
         "pdf_path": None,
+        "pdf_key": None,
         "ledger_path": str(paths.ledger_path()),
     }

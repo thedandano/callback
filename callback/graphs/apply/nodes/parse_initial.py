@@ -2,7 +2,10 @@
 
 import json
 import logging
+from contextlib import AbstractContextManager, nullcontext
+from pathlib import Path
 
+from callback.config import paths
 from callback.config.observability import record_decision, trace_node
 from callback.graphs.node_log import log_enter
 from callback.models.section_map import SectionMap
@@ -31,6 +34,16 @@ def _load_wiki_sections(resume_label: str) -> tuple[str, str, str]:
     section_map = SectionMap.model_validate_json(sections_json)
     resume_text = sections_to_text(section_map)
     return sections_json, wiki_index, resume_text
+
+
+def _local_resume(resume_path: str) -> AbstractContextManager[Path]:
+    """The resume as a local file; read through the blob store when in the resumes folder."""
+    resume = Path(resume_path)
+    try:
+        relative = resume.relative_to(paths.inputs_dir())
+    except ValueError:
+        return nullcontext(resume)
+    return get_storage().blobs.local_path(f"resumes/{relative.as_posix()}")
 
 
 @trace_node("apply", "parse_initial")
@@ -71,6 +84,7 @@ def parse_initial(state: ApplyState) -> dict:
         record_decision("initial_score_source", "sections_text" if sections_json else "none")
         return {**base, "parsed_initial": fallback}
 
-    text = resume_extractor.extract(resume_path)
+    with _local_resume(resume_path) as local_resume:
+        text = resume_extractor.extract(str(local_resume))
     record_decision("initial_score_source", "resume_file")
     return {**base, "parsed_initial": text}

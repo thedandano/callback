@@ -11,6 +11,8 @@ from callback.config.observability import trace_node
 from callback.graphs.node_log import log_enter
 from callback.models.state import ApplyState
 from callback.render import render_resume
+from callback.repositories.ports import StorageError
+from callback.repositories.storage import get_storage
 
 logger = logging.getLogger("callback.apply_nodes")
 
@@ -58,6 +60,16 @@ def _dated_dir_update(state: ApplyState, folder: Path) -> dict:
     return {"artifact_dir": str(folder)}
 
 
+def _blob_key(pdf: Path) -> str | None:
+    """Blob key for a PDF under the applications folder; None for a folder outside it
+    (a sandbox output_dir), which stays a plain local redirect and is not published."""
+    try:
+        relative = pdf.relative_to(paths.apps_dir())
+    except ValueError:
+        return None
+    return f"applications/{relative.as_posix()}"
+
+
 @trace_node("apply", "render")
 def render(state: ApplyState) -> dict:
     """Render tailored resume to PDF via HTML + Playwright."""
@@ -74,15 +86,36 @@ def render(state: ApplyState) -> dict:
             **_dated_dir_update(state, base_dir),
         }
     company_name = state.keywords.get("company") if state.keywords else None
-    output_path = str(base_dir / _resume_pdf_filename(state.tailored.name, company_name))
+    pdf = base_dir / _resume_pdf_filename(state.tailored.name, company_name)
+    blobs = get_storage().blobs
+    pdf_key = _blob_key(pdf)
+    output_path = str(blobs.write_target(pdf_key) if pdf_key else pdf)
 
     result = render_resume(state.tailored.model_dump(), output_path)
     if result["success"]:
+        if pdf_key:
+            try:
+                blobs.commit(pdf_key, Path(output_path))
+            except (StorageError, OSError) as exc:
+                logger.error(
+                    json.dumps(
+                        {
+                            "node": "render",
+                            "session_id": state.session_id,
+                            "error": f"commit failed for {pdf_key}: {exc}; local file kept",
+                        }
+                    )
+                )
+                return {
+                    "error": f"render: could not store {pdf_key}: {exc}",
+                    **_dated_dir_update(state, base_dir),
+                }
         logger.info(
             json.dumps({"node": "render", "session_id": state.session_id, "pdf_path": output_path})
         )
         return {
             "pdf_path": output_path,
+            "pdf_key": pdf_key,
             "render_page_count": result.get("page_count"),
             "render_warnings": result.get("warnings") or [],
             **_dated_dir_update(state, base_dir),

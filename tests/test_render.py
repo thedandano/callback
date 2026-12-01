@@ -46,6 +46,7 @@ def test_render_produces_real_pdf(tmp_path, monkeypatch):
     expected_path = str(folder / "Jane_Doe_Acme_Corp_Resume.pdf")
     assert result == {
         "pdf_path": expected_path,
+        "pdf_key": "applications/2026-10-12/acme-corp/Jane_Doe_Acme_Corp_Resume.pdf",
         "render_page_count": 1,
         "render_warnings": [],
         "artifact_dir": str(folder),
@@ -68,6 +69,7 @@ def test_render_keyword_round_trip(tmp_path, monkeypatch):
         "pdf_path": str(
             tmp_path / "2026-10-12" / "kafka-systems" / "Jane_Doe_Kafka_Systems_Resume.pdf"
         ),
+        "pdf_key": "applications/2026-10-12/kafka-systems/Jane_Doe_Kafka_Systems_Resume.pdf",
         "render_page_count": 1,
         "render_warnings": [],
         "artifact_dir": str(tmp_path / "2026-10-12" / "kafka-systems"),
