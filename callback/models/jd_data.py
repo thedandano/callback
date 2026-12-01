@@ -57,11 +57,12 @@ def _reject_duplicate_units(cleaned: dict) -> None:
         # Scorer's match key (dashes, "/" spacing, quotes); plurals are not folded.
         key = normalize_for_match(term).casefold()
         if key in seen:
+            cross_side = seen[key][:3] != field_name[:3]  # "req" vs "pre"
+            fix = "as required if the posting names it under both" if cross_side else "per side"
             raise JDDataError(
                 "invalid_jd",
                 f"duplicate scoring unit {term!r}: listed in {seen[key]} and {field_name}; "
-                "list each term once, as required if the posting names it under both, "
-                "and resubmit",
+                f"list each term once, {fix}, and resubmit",
             )
         seen[key] = field_name
 

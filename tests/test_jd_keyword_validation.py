@@ -43,7 +43,7 @@ def test_duplicate_message_names_term_and_fields():
         JDData(required=["Python"], required_any=[["python", "Java"]])
     assert str(exc.value) == (
         "duplicate scoring unit 'python': listed in required and required_any[0]; "
-        "list each term once, as required if the posting names it under both, and resubmit"
+        "list each term once, per side, and resubmit"
     )
 
 
