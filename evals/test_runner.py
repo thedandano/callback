@@ -825,6 +825,8 @@ def test_call_host_claude_reads_result_field():
                     "",
                     "--setting-sources",
                     "",
+                    "--effort",
+                    "xhigh",
                 ],
                 "PROMPT",
             )
@@ -857,6 +859,8 @@ def test_call_host_claude_passes_model_flag():
             "",
             "--setting-sources",
             "",
+            "--effort",
+            "xhigh",
             "--model",
             "sonnet",
         ]

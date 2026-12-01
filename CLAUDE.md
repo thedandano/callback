@@ -146,6 +146,12 @@ uv run pytest -m local evals/                          # E1 + E2 checks over the
 # groups_match now fails any host OR-group whose members belong to different expected
 # requirements (e.g. [Kubernetes, AWS]) or are slash-parts of one flat compound. The council
 # kept cedar's zoning codes / building codes / permitting as separate terms, so cedar stays FAIL.
+# baseline 2026-12-01, claude opus at --effort xhigh (now pinned in evals/runner.py; before this
+# no effort was passed and --setting-sources "" dropped the user's effortLevel): E1 5/6 (FAIL
+# cedar, same OR-group call as above), E2 1/8 (58/90 check points). Same-day Opus runs at the
+# default effort and at high scored E1 2/6 and 4/6, E2 1/8 both times. Most E2 failures are
+# rejected edits aimed at a bullet or job index one past the end (0-based targets read as
+# 1-based); the Oct 26 run's failures were mostly invented skills instead.
 
 ```
 

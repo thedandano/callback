@@ -1,87 +1,99 @@
 {
   "host": "claude",
-  "model": "default",
-  "commit": "a8e71b6",
-  "ran_at": "2026-09-08T05:43:43.966623+00:00",
-  "raw": "{\"edits\":[{\"section\":\"summary\",\"op\":\"replace\",\"value\":\"Backend and data engineer with six years designing distributed systems and warehouse pipelines that stay fast under production load. At Anchor Data Systems, rebuilt a nightly 200GB data warehouse load with Python, SQL, and change data capture, cutting the window from 6 hours to 45 minutes, and rewrote the 15 slowest queries to drop average dashboard load from 12 seconds to 2 seconds. At Northbeam Logistics, led the system design for a Java and Spring Boot microservices architecture on Kafka that moved 5 downstream services from 30-second polling to under 2-second real-time event consumption.\"},{\"section\":\"experience\",\"op\":\"replace\",\"target\":\"exp-0-b0\",\"value\":\"Led the system design for splitting the fulfillment platform's order-processing monolith into Java and Spring Boot microservices behind Kafka topics, giving each of 6 core services its own deploy pipeline and contract tests and cutting cross-team release conflicts 60% across 40 backend services.\"},{\"section\":\"experience\",\"op\":\"replace\",\"target\":\"exp-0-b1\",\"value\":\"Scaled peak shipping-week read traffic by adding a Redis cache with a 5-minute TTL and write-invalidation hook in front of PostgreSQL cart and pricing reads, cutting p95 read latency 45% and PostgreSQL CPU usage 30%.\"},{\"section\":\"experience\",\"op\":\"replace\",\"target\":\"exp-0-b2\",\"value\":\"Cut order-status notification lag from 30 seconds to under 2 seconds by migrating 5 downstream services from PostgreSQL polling to real-time Kafka event consumption with idempotent handlers, dropping database polling load 70%.\"},{\"section\":\"experience\",\"op\":\"replace\",\"target\":\"exp-1-b0\",\"value\":\"Rebuilt the nightly 200GB data warehouse load in Python and SQL around incremental change data capture (CDC) from PostgreSQL source tables, cutting the load window from 6 hours to 45 minutes and improving reliability to zero missed maintenance windows across 2 years.\"},{\"section\":\"experience\",\"op\":\"replace\",\"target\":\"exp-1-b2\",\"value\":\"Standardized the analytics schema for maintainability by normalizing 30 ad hoc tables into a documented star schema and making CDC the contract with 8 downstream teams, cutting silent schema breaks from 2 a year to zero over the following 18 months.\"},{\"section\":\"experience\",\"op\":\"replace\",\"target\":\"exp-1-context\",\"value\":\"Backend & Data Engineer · Data Warehouse & Analytics Platform · 200GB nightly load, 8 downstream teams · Python, SQL, PostgreSQL, CDC\"},{\"section\":\"projects\",\"op\":\"replace\",\"target\":\"proj-0-desc\",\"value\":\"Personal project: generative AI question answering over internal engineering docs using retrieval-augmented search\"},{\"section\":\"skills\",\"op\":\"add\",\"category\":\"Backend & Data\",\"value\":\"Distributed Systems\"},{\"section\":\"skills\",\"op\":\"add\",\"category\":\"Backend & Data\",\"value\":\"System Design\"},{\"section\":\"skills\",\"op\":\"add\",\"category\":\"Backend & Data\",\"value\":\"Change Data Capture (CDC)\"},{\"section\":\"skills\",\"op\":\"add\",\"category\":\"Backend & Data\",\"value\":\"Query Optimization\"},{\"section\":\"skills\",\"op\":\"add\",\"category\":\"Backend & Data\",\"value\":\"Real-time Event Streaming\"}],\"no_coverage\":false}",
+  "model": "opus",
+  "commit": "b64a953",
+  "ran_at": "2026-12-01T22:10:21.249811+00:00",
+  "raw": "{\"edits\": [{\"section\": \"summary\", \"op\": \"replace\", \"value\": \"Backend and data engineer with six years building distributed systems, data warehouse pipelines, and Kafka-based services in Java, Python, and SQL. At Anchor Data Systems, rebuilt a 200GB nightly warehouse load around change data capture (CDC), cutting it from 6 hours to 45 minutes, and applied query optimization that cut dashboard load time from 12 seconds to 2 seconds. At Northbeam Logistics, moved order-status updates from database polling to Kafka events, cutting notification lag from 30 seconds to under 2 seconds; in a personal project, built a generative AI assistant that answers engineering questions over internal docs.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-0-b1\", \"value\": \"Reduced order-database p95 read latency 45% and PostgreSQL CPU usage 30% in peak shipping weeks by adding a Redis cache in front of repeated cart and pricing reads, with a 5-minute TTL and invalidation on writes.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-0-b2\", \"value\": \"Cut shipping-notification lag from 30 seconds to under 2 seconds and PostgreSQL polling load 70% by migrating 5 downstream services from polling to real-time consumption of a Kafka order-status event topic with idempotent handlers.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-0-b3\", \"value\": \"Shortened new-service onboarding from 3 days to half a day and new-environment setup from 2 days to 2 hours by containerizing all 12 backend services with Docker on AWS ECS and writing Terraform modules for the networking, task definitions, and IAM of a distributed systems footprint of 6 services and 3 databases.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-1-b0\", \"value\": \"Cut the 200GB nightly data warehouse load from 6 hours to 45 minutes, with no late loads afterward, by rebuilding it in Python and SQL around incremental change data capture (CDC) from PostgreSQL source tables instead of full-table refreshes.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-1-b1\", \"value\": \"Lowered average dashboard load time from 12 seconds to 2 seconds by profiling execution plans for the warehouse's 15 slowest queries and rewriting them with better join order, targeted indexes, and other query optimization to remove redundant table scans.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-1-b2\", \"value\": \"Raised data reliability for 8 downstream teams to zero silent schema breaks in the 18 months after rollout, down from 2 incidents the prior year, by making change data capture (CDC) the contract between source PostgreSQL tables and a documented star schema normalized from 30 ad hoc tables.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-1-b3\", \"value\": \"Reduced reporting bugs escalated to support 50% quarter over quarter and code review turnaround from 2 days to same-day by rewriting the 6 internal REST APIs for the finance and marketing data pipelines in Python with a shared routing layer, 90% branch coverage, and a GitHub Actions CI/CD pipeline that blocked merges on failing checks.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-2-b1\", \"value\": \"Brought dashboard load time from 9 seconds to under 2 seconds, and support retired its spreadsheet backup within a month, by rewriting the data-fetching layer in JavaScript with incremental loading and covering 85% of the Python API's branches with pytest through test-driven development.\"}, {\"section\": \"projects\", \"op\": \"replace\", \"target\": \"proj-0-desc\", \"value\": \"Personal project: generative AI assistant for engineering onboarding, answering questions over internal docs with retrieval-augmented search and an LLM API\"}, {\"section\": \"projects\", \"op\": \"replace\", \"target\": \"proj-0-b0\", \"value\": \"Shortened onboarding-question turnaround for 15 new hires from about 2 days to the same day by building a Python service that embeds 500 internal wiki pages in a Postgres vector extension and answers plain-language questions through an LLM API, replacing manual wiki searches.\"}, {\"section\": \"skills\", \"op\": \"add\", \"value\": \"Change Data Capture (CDC)\", \"category\": \"Backend & Data\"}, {\"section\": \"skills\", \"op\": \"add\", \"value\": \"Query Optimization\", \"category\": \"Backend & Data\"}, {\"section\": \"skills\", \"op\": \"add\", \"value\": \"Data Warehousing\", \"category\": \"Backend & Data\"}, {\"section\": \"skills\", \"op\": \"add\", \"value\": \"Distributed Systems\", \"category\": \"Backend & Data\"}], \"no_coverage\": false}",
   "output": {
     "edits": [
       {
         "section": "summary",
         "op": "replace",
-        "value": "Backend and data engineer with six years designing distributed systems and warehouse pipelines that stay fast under production load. At Anchor Data Systems, rebuilt a nightly 200GB data warehouse load with Python, SQL, and change data capture, cutting the window from 6 hours to 45 minutes, and rewrote the 15 slowest queries to drop average dashboard load from 12 seconds to 2 seconds. At Northbeam Logistics, led the system design for a Java and Spring Boot microservices architecture on Kafka that moved 5 downstream services from 30-second polling to under 2-second real-time event consumption."
-      },
-      {
-        "section": "experience",
-        "op": "replace",
-        "target": "exp-0-b0",
-        "value": "Led the system design for splitting the fulfillment platform's order-processing monolith into Java and Spring Boot microservices behind Kafka topics, giving each of 6 core services its own deploy pipeline and contract tests and cutting cross-team release conflicts 60% across 40 backend services."
+        "value": "Backend and data engineer with six years building distributed systems, data warehouse pipelines, and Kafka-based services in Java, Python, and SQL. At Anchor Data Systems, rebuilt a 200GB nightly warehouse load around change data capture (CDC), cutting it from 6 hours to 45 minutes, and applied query optimization that cut dashboard load time from 12 seconds to 2 seconds. At Northbeam Logistics, moved order-status updates from database polling to Kafka events, cutting notification lag from 30 seconds to under 2 seconds; in a personal project, built a generative AI assistant that answers engineering questions over internal docs."
       },
       {
         "section": "experience",
         "op": "replace",
         "target": "exp-0-b1",
-        "value": "Scaled peak shipping-week read traffic by adding a Redis cache with a 5-minute TTL and write-invalidation hook in front of PostgreSQL cart and pricing reads, cutting p95 read latency 45% and PostgreSQL CPU usage 30%."
+        "value": "Reduced order-database p95 read latency 45% and PostgreSQL CPU usage 30% in peak shipping weeks by adding a Redis cache in front of repeated cart and pricing reads, with a 5-minute TTL and invalidation on writes."
       },
       {
         "section": "experience",
         "op": "replace",
         "target": "exp-0-b2",
-        "value": "Cut order-status notification lag from 30 seconds to under 2 seconds by migrating 5 downstream services from PostgreSQL polling to real-time Kafka event consumption with idempotent handlers, dropping database polling load 70%."
+        "value": "Cut shipping-notification lag from 30 seconds to under 2 seconds and PostgreSQL polling load 70% by migrating 5 downstream services from polling to real-time consumption of a Kafka order-status event topic with idempotent handlers."
+      },
+      {
+        "section": "experience",
+        "op": "replace",
+        "target": "exp-0-b3",
+        "value": "Shortened new-service onboarding from 3 days to half a day and new-environment setup from 2 days to 2 hours by containerizing all 12 backend services with Docker on AWS ECS and writing Terraform modules for the networking, task definitions, and IAM of a distributed systems footprint of 6 services and 3 databases."
       },
       {
         "section": "experience",
         "op": "replace",
         "target": "exp-1-b0",
-        "value": "Rebuilt the nightly 200GB data warehouse load in Python and SQL around incremental change data capture (CDC) from PostgreSQL source tables, cutting the load window from 6 hours to 45 minutes and improving reliability to zero missed maintenance windows across 2 years."
+        "value": "Cut the 200GB nightly data warehouse load from 6 hours to 45 minutes, with no late loads afterward, by rebuilding it in Python and SQL around incremental change data capture (CDC) from PostgreSQL source tables instead of full-table refreshes."
+      },
+      {
+        "section": "experience",
+        "op": "replace",
+        "target": "exp-1-b1",
+        "value": "Lowered average dashboard load time from 12 seconds to 2 seconds by profiling execution plans for the warehouse's 15 slowest queries and rewriting them with better join order, targeted indexes, and other query optimization to remove redundant table scans."
       },
       {
         "section": "experience",
         "op": "replace",
         "target": "exp-1-b2",
-        "value": "Standardized the analytics schema for maintainability by normalizing 30 ad hoc tables into a documented star schema and making CDC the contract with 8 downstream teams, cutting silent schema breaks from 2 a year to zero over the following 18 months."
+        "value": "Raised data reliability for 8 downstream teams to zero silent schema breaks in the 18 months after rollout, down from 2 incidents the prior year, by making change data capture (CDC) the contract between source PostgreSQL tables and a documented star schema normalized from 30 ad hoc tables."
       },
       {
         "section": "experience",
         "op": "replace",
-        "target": "exp-1-context",
-        "value": "Backend & Data Engineer · Data Warehouse & Analytics Platform · 200GB nightly load, 8 downstream teams · Python, SQL, PostgreSQL, CDC"
+        "target": "exp-1-b3",
+        "value": "Reduced reporting bugs escalated to support 50% quarter over quarter and code review turnaround from 2 days to same-day by rewriting the 6 internal REST APIs for the finance and marketing data pipelines in Python with a shared routing layer, 90% branch coverage, and a GitHub Actions CI/CD pipeline that blocked merges on failing checks."
+      },
+      {
+        "section": "experience",
+        "op": "replace",
+        "target": "exp-2-b1",
+        "value": "Brought dashboard load time from 9 seconds to under 2 seconds, and support retired its spreadsheet backup within a month, by rewriting the data-fetching layer in JavaScript with incremental loading and covering 85% of the Python API's branches with pytest through test-driven development."
       },
       {
         "section": "projects",
         "op": "replace",
         "target": "proj-0-desc",
-        "value": "Personal project: generative AI question answering over internal engineering docs using retrieval-augmented search"
+        "value": "Personal project: generative AI assistant for engineering onboarding, answering questions over internal docs with retrieval-augmented search and an LLM API"
+      },
+      {
+        "section": "projects",
+        "op": "replace",
+        "target": "proj-0-b0",
+        "value": "Shortened onboarding-question turnaround for 15 new hires from about 2 days to the same day by building a Python service that embeds 500 internal wiki pages in a Postgres vector extension and answers plain-language questions through an LLM API, replacing manual wiki searches."
       },
       {
         "section": "skills",
         "op": "add",
-        "category": "Backend & Data",
-        "value": "Distributed Systems"
+        "value": "Change Data Capture (CDC)",
+        "category": "Backend & Data"
       },
       {
         "section": "skills",
         "op": "add",
-        "category": "Backend & Data",
-        "value": "System Design"
+        "value": "Query Optimization",
+        "category": "Backend & Data"
       },
       {
         "section": "skills",
         "op": "add",
-        "category": "Backend & Data",
-        "value": "Change Data Capture (CDC)"
+        "value": "Data Warehousing",
+        "category": "Backend & Data"
       },
       {
         "section": "skills",
         "op": "add",
-        "category": "Backend & Data",
-        "value": "Query Optimization"
-      },
-      {
-        "section": "skills",
-        "op": "add",
-        "category": "Backend & Data",
-        "value": "Real-time Event Streaming"
+        "value": "Distributed Systems",
+        "category": "Backend & Data"
       }
     ],
     "no_coverage": false

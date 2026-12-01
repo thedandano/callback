@@ -1,11 +1,17 @@
 {
   "host": "claude",
   "model": "opus",
-  "commit": "9a2e833",
-  "ran_at": "2026-10-21T06:35:52.559701+00:00",
-  "raw": "{\"key_responsibilities\":[\"core platform services\",\"APIs\",\"internal tools\",\"architecture\",\"reliability\",\"domain logic\",\"zoning\",\"design constraints\",\"software abstractions\",\"AI tools\",\"performance\",\"scalability\",\"developer velocity\",\"AI development tools\",\"data models\",\"developer workflows\",\"automation\",\"data systems\"]}",
+  "commit": "b64a953",
+  "ran_at": "2026-12-01T22:00:11.641114+00:00",
+  "raw": "{\"key_responsibilities\":[\"core platform\",\"automation\",\"delivery workflows\",\"foundational architecture\",\"data models\",\"developer workflows\",\"core platform services\",\"APIs\",\"internal tools\",\"architecture\",\"reliability\",\"domain logic\",\"zoning\",\"design constraints\",\"workflows\",\"software abstractions\",\"AI tools\",\"performance\",\"scalability\",\"developer velocity\",\"AI development tools\"]}",
   "output": {
     "key_responsibilities": [
+      "core platform",
+      "automation",
+      "delivery workflows",
+      "foundational architecture",
+      "data models",
+      "developer workflows",
       "core platform services",
       "APIs",
       "internal tools",
@@ -14,16 +20,13 @@
       "domain logic",
       "zoning",
       "design constraints",
+      "workflows",
       "software abstractions",
       "AI tools",
       "performance",
       "scalability",
       "developer velocity",
-      "AI development tools",
-      "data models",
-      "developer workflows",
-      "automation",
-      "data systems"
+      "AI development tools"
     ]
   }
 }
