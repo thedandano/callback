@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Smoke test for the apply MCP handoff tools.
 
-Pass a job URL as the first argument to exercise the fetcher.
+Pass --scratch (and scratch XDG_* folders; see _smoke_guard.py), and optionally a job URL
+to exercise the fetcher.
 """
 
 import json
@@ -13,6 +14,8 @@ from pathlib import Path
 
 # Add current directory to path for running via uv
 sys.path.insert(0, os.getcwd())
+
+from _smoke_guard import require_scratch
 
 from callback.config import settings
 from callback.config.logging import configure_logging
@@ -57,12 +60,15 @@ def _load_phase(jd_url: str | None, jd_text: str) -> dict:
 def main():
     # Same bootstrap callback.server runs on import: env.json first, then logging.
     settings.apply_env_file()
+    require_scratch()
     configure_logging(os.environ.get("CALLBACK_LOG_PATH"))
-    jd_url = sys.argv[1] if len(sys.argv) > 1 else None
+    urls = [arg for arg in sys.argv[1:] if not arg.startswith("--")]
+    jd_url = urls[0] if urls else None
 
     # Run under isolated data and state roots so the temp resume is the only one
     # registered and nothing here touches the real wiki, ledger, or session
-    # checkpoint DBs (callback.config.paths).
+    # checkpoint DBs (callback.config.paths). The guard above
+    # has already required scratch settings, so a remote run never reaches real data.
     data_root = tempfile.mkdtemp(prefix="callback-smoke-")
     state_root = tempfile.mkdtemp(prefix="callback-smoke-state-")
     os.environ["XDG_DATA_HOME"] = data_root

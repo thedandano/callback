@@ -177,7 +177,7 @@ uv run pytest -m local evals/                          # E1 + E2 checks over the
 - `CALLBACK_LOG_PATH`: Override the server log file path.
 - `CALLBACK_APPS_DIR`: Override the root where application PDFs are written; each run gets `<root>/<YYYY-MM-DD>/<company-role-slug>/`. It moves only the PDFs, not the other data roots or the ledger. `submit_tailor`'s `output_dir` argument overrides it per call.
 - `CALLBACK_STORAGE`: `local` (default) or `remote`. Remote needs the six settings below and never falls back to local data (see Storage modes).
-- `CALLBACK_DATABASE_URL`, `CALLBACK_BLOB_BUCKET`, `CALLBACK_BLOB_PREFIX`, `CALLBACK_S3_ENDPOINT`, `CALLBACK_S3_ACCESS_KEY_ID`, `CALLBACK_S3_SECRET_ACCESS_KEY`: the remote settings. `callback config storage remote` writes them to `env.json` (mode 0600, hidden prompts for the three secrets). Remote mode refuses to start if `env.json` is readable by group or others (`storage_config_unsafe`).
+- `CALLBACK_DATABASE_URL`, `CALLBACK_BLOB_BUCKET`, `CALLBACK_BLOB_PREFIX`, `CALLBACK_S3_ENDPOINT`, `CALLBACK_S3_ACCESS_KEY_ID`, `CALLBACK_S3_SECRET_ACCESS_KEY`: the remote settings. `callback config storage remote` writes them to `env.json` (mode 0600, hidden prompts for the three secrets). Remote mode refuses to start if `env.json` has group or other permissions (`storage_config_unsafe`).
 - `CALLBACK_FETCH_PAGE_TIMEOUT_MS`: Override the Playwright page-load timeout in milliseconds. Default: `30000`.
 - `CALLBACK_FETCH_OUTER_TIMEOUT_S`: Override the outer fetch timeout in seconds. Default: `35`.
 - `CALLBACK_TRACE_BACKEND`: Optional tracing backend. Set to `langsmith` to enable the LangSmith adapter.
@@ -346,12 +346,15 @@ Remote mode never falls back to local data. If the database or bucket is down, t
 
 #### Settings
 
-`callback config storage local|remote` writes them to `~/.config/callback/env.json`
-(`XDG_CONFIG_HOME` moves it). It moves no data. `remote` takes `--database-url` (no password in
-it), `--bucket`, `--prefix` (default `callback`) and `--endpoint` (empty means AWS). It asks for
-the database password, the S3 access key id and the S3 secret key with hidden prompts. The file
-is written with mode 0600. In remote mode callback refuses to start if the file can be read by
-group or others (`storage_config_unsafe`). Restart the MCP host after any change.
+`callback config storage local|remote` saves them to `~/.config/callback/env.json`
+(`XDG_CONFIG_HOME` moves it). It moves no data. `config storage remote` saves the remote settings
+only and leaves the mode alone; only `callback migrate --to remote` switches `CALLBACK_STORAGE`,
+after a verified copy. `config storage local` sets the mode back to local. `remote` takes
+`--database-url` (no password in it), `--bucket`, `--prefix` (default `callback`) and `--endpoint`
+(empty means AWS). It asks for the database password, the S3 access key id and the S3 secret key
+with hidden prompts. The file is written with mode 0600. In remote mode callback refuses to start
+if the file has any group or other permission (`storage_config_unsafe`). Restart the MCP host
+after any change.
 
 | Variable | Meaning |
 |---|---|
@@ -375,17 +378,20 @@ Nothing moves on its own. Every step below is explicit, previews first, and writ
    `accomplishments.json` onto pages, upgrades the schema, copies the profile into `ledger.db`,
    checks every page by SHA-256, and renames the old files to `<name>.migrated-<time>`.
    `inputs/` stays.
-2. **First machine to remote.** Create the bucket. Run `callback config storage remote`. Run
-   `callback migrate --to remote --dry-run`, then `callback migrate --to remote`. It copies rows,
-   resumes and every PDF it can find into the remote, verifies each by SHA-256, and switches
-   `CALLBACK_STORAGE` to `remote`. Nothing is deleted from the local side. Needs step 1 first.
-3. **Second and later machines.** Upgrade callback, then run `callback config storage remote`
-   with the same settings. If the machine has no data, that is all. If it has data, run
-   `callback migrate`, then `callback migrate --merge-into remote --dry-run` and
+2. **First machine to remote.** Create the bucket. Run `callback config storage remote` (saves
+   the settings; the mode stays local). Run `callback migrate --to remote --dry-run`, then
+   `callback migrate --to remote`. It copies rows, resumes and every PDF it can find into the
+   remote, verifies each by SHA-256, and only then switches `CALLBACK_STORAGE` to `remote`.
+   Nothing is deleted from the local side. Needs step 1 first. Restart the MCP host afterwards.
+3. **Second and later machines.** Upgrade callback, run `callback config storage remote` with the
+   same settings, then `callback migrate` (it must run before a merge, even on a machine with
+   no data), then `callback migrate --merge-into remote --dry-run` and
    `callback migrate --merge-into remote`. Jobs merge by `job_key`, runs by `session_id`, status
    events by identity. A story with a clashing id is renumbered (the report lists old and new
    ids). The index and compiled profile are rebuilt. Blobs with a clashing key and different
-   bytes get a `-machine-<hash>` suffix.
+   bytes get a `-machine-<hash>` suffix. Restart the host, then check `callback config status`
+   shows mode `remote`; if it still says `local`, run
+   `callback config env set CALLBACK_STORAGE remote` and restart again.
 4. **Back to local.** `callback migrate --to local`. It needs the remote at the current schema.
    An existing `ledger.db` is renamed `ledger.db.replaced-<time>`, not deleted.
 
@@ -410,11 +416,25 @@ returns the `pdf_key` for a job's latest run.
 #### Backup and restore
 
 Every migration writes `<data>/backups/pre-migrate-<UTC>.tar.gz` (mode 0600) before it changes
-anything. It holds `ledger.db`, `profile-wiki/`, the profile JSON files and `inputs/`. It does not
-hold application PDFs. If the backup fails the migration stops. To undo a migration on one machine:
-stop callback, restore the tarball over the data folder, and delete the `*.migrated-*` files (or
-rename them back). Until they are gone, the old file adapter refuses every call. Moving to remote
-deletes nothing locally, so undoing it means `callback config storage local` plus the restore.
+anything. It holds a snapshot of `ledger.db` (jobs, runs, status events and, once migrated, the
+profile tables), `profile-wiki/`, the profile JSON files and `inputs/`. It does not hold
+application PDFs. If the backup fails the migration stops.
+
+**Restoring the whole tarball rolls `ledger.db` back to the moment of the backup.** Every job, run,
+status event and story recorded since is lost. Before any restore, export what you have
+(`export_ledger` in `jobs` and `events` modes, or copy `ledger.db` somewhere safe).
+
+- **Go back to an older callback and keep the ledger.** Rename each `*.migrated-*` item back to
+  its old name. The ledger needs no change. Stories created after the migration live only in the
+  database and will not show up in the old version.
+- **Undo the migration completely on the new version.** Stop callback, export first, extract the
+  tarball over the data folder, and delete the `*.migrated-*` items (do not rename them back after
+  a restore; the originals are already back). To keep the current ledger, extract with
+  `--exclude ledger.db` and ask for a fresh `callback migrate` later.
+- Until the `*.migrated-*` items are renamed or deleted, the file adapter refuses every call.
+- **Undo a move to remote.** Nothing local was changed, so `callback config storage local` is
+  enough. Do not restore the `pre-migrate-*` tarball from step 1 for this; it also undoes step 1.
+
 `callback uninstall --purge` deletes local data including `backups/`. It never touches remote
 data; drop the database and empty the bucket with your provider.
 
@@ -431,7 +451,7 @@ Errors use stage `storage` unless noted.
 | `storage_migrated_restart` | error | `callback migrate` or a move ran while this server was alive. Not retriable. Tell the user to restart the MCP host. |
 | `storage_unavailable` | error | The database or bucket could not be reached after retries. Retriable. Nothing fell back to local. |
 | `storage_not_configured` | error | Remote mode is on but settings are missing, or the mode value is unknown. Tell the user to run `callback config storage remote`, then restart. |
-| `storage_config_unsafe` | error | `env.json` is readable by group or others. Tell the user to `chmod 600` it. |
+| `storage_config_unsafe` | error | `env.json` has group or other permissions. Tell the user to `chmod 600` it. |
 | `storage_schema_newer` | error | The database was migrated by a newer callback. Not retriable. Tell the user to upgrade callback on this machine. `check_update` still works. |
 | `migration_confirm_required` | error (stage `migrate`) | `migrate_storage` was called to apply without a valid token, or the token expired, was used, or the plan changed. Run a dry run, show it to the user, and use the new token. |
 | `storage_error` | error | Any other storage failure. Not retriable. Show the user the message. |

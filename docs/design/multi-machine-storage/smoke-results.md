@@ -18,14 +18,28 @@ Both scripts had gaps. Both are fixed in the same branch (scripts only, no produ
   a while, so the script already failed on `main` in local mode. It now asserts `needs_compile` is
   false and that `compiled_profile` is in the reply.
 - `smoke_profile.py` does not make its own data folder (unlike `smoke_apply.py`), so the
-  `XDG_*` variables must be set when you run it.
+  `XDG_*` variables must be set when you run it; the guard now enforces this.
+- The first remote run used prefix `callback`, which the guard now rejects. It was rerun with
+  `CALLBACK_BLOB_PREFIX=callback-smoke` (bucket `callback-smoke`) and the guard flags: both pass.
+
+## Guard: scratch storage only
+
+Both scripts replace the registered resume and write test rows (in remote mode, into the
+database and bucket). They now refuse to run unless all of this holds (`scripts/_smoke_guard.py`):
+
+- `--scratch` is passed (or `CALLBACK_SMOKE_SCRATCH=1` is set).
+- `XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `XDG_STATE_HOME` are set and are not the defaults.
+- In remote mode, the database name or `CALLBACK_BLOB_PREFIX` contains `smoke` or `test`.
+
+Otherwise they print what is wrong and exit 2. The run below uses `--scratch` on both scripts.
+Checked: without the flag and XDG variables both refuse; remote mode with database `prod` refuses.
 
 ## Local mode
 
 ```bash
 export XDG_CONFIG_HOME=<scratch>/local/cfg XDG_DATA_HOME=<scratch>/local/data XDG_STATE_HOME=<scratch>/local/state
-uv run python scripts/smoke_apply.py     # exit 0, "SMOKE OK: apply handoff tools executed ..."
-uv run python scripts/smoke_profile.py   # exit 0, "SMOKE OK: profile tools executed end-to-end"
+uv run python scripts/smoke_apply.py --scratch     # exit 0, "SMOKE OK: apply handoff tools executed ..."
+uv run python scripts/smoke_profile.py --scratch   # exit 0, "SMOKE OK: profile tools executed end-to-end"
 ```
 
 ## Remote mode (Postgres 17 + MinIO)
@@ -54,8 +68,8 @@ export CALLBACK_S3_ACCESS_KEY_ID=callback-dev-only CALLBACK_S3_SECRET_ACCESS_KEY
 3. With `CALLBACK_STORAGE=remote`:
 
 ```bash
-uv run python scripts/smoke_apply.py     # exit 0, SMOKE OK
-uv run python scripts/smoke_profile.py   # exit 0, SMOKE OK
+uv run python scripts/smoke_apply.py --scratch     # exit 0, SMOKE OK
+uv run python scripts/smoke_profile.py --scratch   # exit 0, SMOKE OK
 ```
 
 4. Checked the data really went remote: Postgres held 1 job, 1 run, 5 `profile_page` rows,

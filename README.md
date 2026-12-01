@@ -222,20 +222,22 @@ If the remote is down, callback says so and stops. It never quietly writes to a 
    the ledger database, checks every page, and renames the old files to `<name>.migrated-<time>`.
 3. **First machine, to remote.** Create the bucket in your provider first. callback does not.
    ```bash
-   callback config storage remote          # asks for the password and keys (hidden)
+   callback config storage remote          # saves the settings; asks for the password and keys (hidden)
    callback migrate --to remote --dry-run
    callback migrate --to remote
    ```
-   It copies rows, resumes and every PDF it can find, checks each copy, and switches the mode.
-   Nothing is deleted locally. Restart your MCP client afterwards.
-4. **Other machines.** Run `callback config storage remote` with the same settings. If that
-   machine has its own jobs or stories, add them with
-   `callback migrate --merge-into remote --dry-run`, then without `--dry-run`. Clashing story ids
-   are renumbered and listed in the report.
+   It copies rows, resumes and every PDF it can find, checks each copy, and only then switches
+   the mode to remote. Nothing is deleted locally. Restart your MCP client afterwards.
+4. **Other machines.** Run `callback config storage remote` with the same settings, then
+   `callback migrate` (it must run before a merge, even on a machine with no data). Add the
+   machine's own jobs and stories with `callback migrate --merge-into remote --dry-run`, then
+   without `--dry-run`. Clashing story ids are renumbered and listed in the report. Restart your
+   client, then check `callback config status` shows mode `remote`. If it says `local`, run
+   `callback config env set CALLBACK_STORAGE remote` and restart again.
 5. **Back to local:** `callback migrate --to local`.
 
 `callback config storage` writes `~/.config/callback/env.json` with mode 0600. In remote mode
-callback refuses to start if that file can be read by other users. The settings are
+callback refuses to start if that file has any group or other permission. The settings are
 `CALLBACK_STORAGE`, `CALLBACK_DATABASE_URL`, `CALLBACK_BLOB_BUCKET`, `CALLBACK_BLOB_PREFIX`,
 `CALLBACK_S3_ENDPOINT`, `CALLBACK_S3_ACCESS_KEY_ID` and `CALLBACK_S3_SECRET_ACCESS_KEY`.
 `callback config status` shows the mode and schema (secrets masked).
@@ -256,10 +258,21 @@ In remote mode it downloads the PDF from the bucket first.
 ### Backups and undo
 
 Every migration writes `~/.local/share/callback/backups/pre-migrate-<time>.tar.gz` (owner-only)
-before it changes anything. It holds the ledger, the profile files and your original resumes. It
-does not hold application PDFs. To undo a migration on a machine, restore the tarball over
-`~/.local/share/callback/` and delete the `*.migrated-*` files. Moving to remote deletes nothing
-locally, so undoing it is `callback config storage local` plus that restore.
+before it changes anything. It holds a snapshot of the ledger, the profile files and your original
+resumes. It does not hold application PDFs.
+
+**Restoring the whole tarball rolls your ledger back to the moment of the backup.** Every job,
+run, status event and story recorded since is lost. Before restoring, export your ledger
+(`export_ledger`, in `jobs` and `events` modes) or copy `ledger.db` somewhere safe.
+
+- To go back to an older callback and keep your ledger, rename each `*.migrated-*` file back to
+  its old name. Stories you added after the migration live only in the database, so the old
+  version will not see them.
+- To undo a migration fully, stop callback, export first, restore the tarball over
+  `~/.local/share/callback/`, and delete the `*.migrated-*` files. To keep your current ledger,
+  extract with `--exclude ledger.db` instead.
+- To undo a move to remote, run `callback config storage local`. Nothing local was changed. Do
+  not restore the tarball for this.
 
 ### What your assistant may tell you
 
