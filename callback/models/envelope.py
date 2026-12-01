@@ -4,7 +4,18 @@ Tools return plain dicts (via `ok` / `err`) so FastMCP's output schema stays
 unchanged; the models define the shape and the serialization rules in one place.
 """
 
+from typing import Literal
+
 from pydantic import BaseModel
+
+
+class Notice(BaseModel):
+    """Something the host should tell the user, e.g. a migration is available."""
+
+    code: str
+    message: str
+    user_action: str
+    severity: Literal["info", "action_required"] = "info"
 
 
 class OkEnvelope(BaseModel):
@@ -15,6 +26,7 @@ class OkEnvelope(BaseModel):
     next_action: str | None = None
     data: dict | None = None
     workflow: dict | None = None
+    notices: list[Notice] | None = None
 
     def to_reply(self) -> dict:
         reply: dict = {"session_id": self.session_id, "status": self.status}
@@ -24,6 +36,8 @@ class OkEnvelope(BaseModel):
             reply["data"] = self.data
         if self.workflow:
             reply["workflow"] = self.workflow
+        if self.notices:
+            reply["notices"] = [notice.model_dump() for notice in self.notices]
         return reply
 
 
@@ -75,10 +89,15 @@ def ok(
     next_action: str | None = None,
     data: dict | None = None,
     workflow: dict | None = None,
+    notices: list[Notice] | None = None,
 ) -> dict:
     """Return a success envelope."""
     return OkEnvelope(
-        session_id=session_id, next_action=next_action, data=data, workflow=workflow
+        session_id=session_id,
+        next_action=next_action,
+        data=data,
+        workflow=workflow,
+        notices=notices,
     ).to_reply()
 
 
