@@ -38,6 +38,14 @@ METRIC_RE = re.compile(
     r")"
 )
 
+# Tax-code section identifiers, e.g. 501(c)(3), 401(k), 403(b): organization
+# or plan names, not accomplishments, so their digits must not read as a metric.
+TAX_CODE_RE = re.compile(r"\b\d{3}\([a-z]\)(?:\(\d+\))?")
+
+# A leading bullet glyph starts a new accomplishment; a line without one that
+# follows an open bullet is that bullet wrapped onto the next line.
+BULLET_MARKER_RE = re.compile(r"^[•▪◦‣·*–—-]")
+
 VERSION_RE = re.compile(r"(?i)\b[A-Za-z][A-Za-z0-9]*\s+\d+(?:\.\d+)+\b")
 YEAR_RE = re.compile(r"\b(?:19|20)\d{2}\b")
 
@@ -372,18 +380,38 @@ def _score_experience(
     return years_score * cfg.weights.experience_fit
 
 
+def _logical_lines(resume_text: str) -> list[str]:
+    """Join wrapped bullet continuations; a blank, new marker or section header ends one."""
+    lines: list[str] = []
+    in_bullet = False
+    for raw in resume_text.splitlines():
+        line = raw.strip()
+        if not line:
+            in_bullet = False
+            continue
+        is_marker = bool(BULLET_MARKER_RE.match(line))
+        if in_bullet and not is_marker and not _is_section_header(line):
+            lines[-1] = f"{lines[-1]} {line}"
+            continue
+        lines.append(line)
+        in_bullet = is_marker
+    return lines
+
+
+def _is_section_header(line: str) -> bool:
+    return any(pattern.match(line) for pattern in ATS_SECTION_PATTERNS)
+
+
 def _score_impact(resume_text: str, cfg: ScoringConfig) -> tuple[float, list[str]]:
     bullets = []
-    for line in resume_text.splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        # Strip contact/version/year noise so a real metric still counts even when
-        # the line also holds a phone- or ZIP-shaped digit run; a pure contact line
-        # has nothing left to match.
+    for line in _logical_lines(resume_text):
+        # Strip contact/version/year/tax-code noise so a real metric still counts even
+        # when the line also holds a phone- or ZIP-shaped digit run; a pure contact
+        # line has nothing left to match.
         stripped = CONTACT_LINE_RE.sub("", line)
         stripped = VERSION_RE.sub("", stripped)
         stripped = YEAR_RE.sub("", stripped)
+        stripped = TAX_CODE_RE.sub("", stripped)
         if METRIC_RE.search(stripped):
             bullets.append(line)
     impact_score = min(len(bullets) / cfg.impact_bullet_target, 1.0) * cfg.weights.impact_evidence
