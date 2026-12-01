@@ -1,0 +1,8 @@
+Company,Title,URL,Salary range,Status,Status date,Notes,Score before,Score after,Resume PDF
+Zeta,Staff Engineer,,,Applied - confirmed,2026-10-05,'=HYPERLINK(1),,,
+Delta,Dev,,,Skipped - not fit,2026-10-04,,,,
+Gamma,Dev,,,Applied,2026-10-03,Pasted posting,,,
+Beta,Dev,https://beta.com/2,,Rejected,2026-10-02,,,,
+Acme,"Engineer, Platform",https://jobs.acme.com/1,"$100,000-$120,000",Applied,2026-10-01,"Notes, with comma",50.0,70.5,
+Epsilon,Dev,,,Applied,2026-09-03,Contact method: Email,,,
+Acme,Engineer,https://acme.com/job/1,,Applied,2026-09-01,Contact method: Online,,,
