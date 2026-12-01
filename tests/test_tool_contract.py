@@ -2,6 +2,7 @@
 
 import json
 import re
+from datetime import date
 from pathlib import Path
 from typing import Any, cast
 from unittest.mock import patch
@@ -105,6 +106,9 @@ def _reply_cases(tmp_path: Path, monkeypatch) -> dict[str, dict]:
         loaded["session_id"], ["Build services"]
     )
 
+    monkeypatch.setattr(
+        "callback.graphs.apply.nodes.render._today", lambda: date(2026, 11, 30)
+    )  # the sandbox PDF's blob key carries the date
     standard_label = "standard_resume"
     monkeypatch.setattr(paths, "wiki_dir", lambda: tmp_path / "wiki")
     _write_sections(standard_label)

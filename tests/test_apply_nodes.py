@@ -165,6 +165,7 @@ def test_render_redirects_to_output_dir(tmp_path, monkeypatch):
     apps_dir = tmp_path / "apps"
     monkeypatch.setenv("CALLBACK_APPS_DIR", str(apps_dir))
     output_dir = tmp_path / "sandbox_out"
+    monkeypatch.setattr("callback.graphs.apply.nodes.render._today", lambda: date(2026, 10, 12))
 
     def fake_render_resume(_tailored: dict, output_path: str) -> dict:
         Path(output_path).write_bytes(b"%PDF fake")
@@ -183,7 +184,7 @@ def test_render_redirects_to_output_dir(tmp_path, monkeypatch):
 
     assert result == {
         "pdf_path": expected_path,
-        "pdf_key": None,
+        "pdf_key": "applications/2026-10-12/acme-corp/Jane_Doe_Acme_Corp_Resume.pdf",
         "render_page_count": 1,
         "render_warnings": [],
     }

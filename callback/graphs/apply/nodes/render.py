@@ -7,12 +7,12 @@ from datetime import date
 from pathlib import Path
 
 from callback.config import paths
-from callback.config.observability import trace_node
+from callback.config.observability import record_decision, trace_node
 from callback.graphs.node_log import log_enter
 from callback.models.state import ApplyState
 from callback.render import render_resume
 from callback.repositories.ports import StorageError
-from callback.repositories.storage import get_storage
+from callback.repositories.storage import get_storage, storage_mode_label
 
 logger = logging.getLogger("callback.apply_nodes")
 
@@ -60,14 +60,19 @@ def _dated_dir_update(state: ApplyState, folder: Path) -> dict:
     return {"artifact_dir": str(folder)}
 
 
-def _blob_key(pdf: Path) -> str | None:
-    """Blob key for a PDF under the applications folder; None for a folder outside it
-    (a sandbox output_dir), which stays a plain local redirect and is not published."""
+def _blob_key(state: ApplyState, pdf: Path) -> tuple[str, bool]:
+    """(blob key, whether the blob store picks the write location).
+
+    A PDF under the applications folder is written where the store says. One in another folder
+    (a sandbox output_dir) is written there, and the store only publishes it: the key is
+    `applications/<today>/<company-role-slug>/<file name>`.
+    """
     try:
-        relative = pdf.relative_to(paths.apps_dir())
+        return f"applications/{pdf.relative_to(paths.apps_dir()).as_posix()}", True
     except ValueError:
-        return None
-    return f"applications/{relative.as_posix()}"
+        keywords = state.keywords or {}
+        folder = paths.slug(keywords.get("company"), keywords.get("title"))
+        return f"applications/{_today().isoformat()}/{folder}/{pdf.name}", False
 
 
 @trace_node("apply", "render")
@@ -88,28 +93,28 @@ def render(state: ApplyState) -> dict:
     company_name = state.keywords.get("company") if state.keywords else None
     pdf = base_dir / _resume_pdf_filename(state.tailored.name, company_name)
     blobs = get_storage().blobs
-    pdf_key = _blob_key(pdf)
-    output_path = str(blobs.write_target(pdf_key) if pdf_key else pdf)
+    record_decision("storage_mode", storage_mode_label())
+    pdf_key, store_picks_target = _blob_key(state, pdf)
+    output_path = str(blobs.write_target(pdf_key) if store_picks_target else pdf)
 
     result = render_resume(state.tailored.model_dump(), output_path)
     if result["success"]:
-        if pdf_key:
-            try:
-                blobs.commit(pdf_key, Path(output_path))
-            except (StorageError, OSError) as exc:
-                logger.error(
-                    json.dumps(
-                        {
-                            "node": "render",
-                            "session_id": state.session_id,
-                            "error": f"commit failed for {pdf_key}: {exc}; local file kept",
-                        }
-                    )
+        try:
+            blobs.commit(pdf_key, Path(output_path))
+        except (StorageError, OSError) as exc:
+            logger.error(
+                json.dumps(
+                    {
+                        "node": "render",
+                        "session_id": state.session_id,
+                        "error": f"commit failed for {pdf_key}: {exc}; local file kept",
+                    }
                 )
-                return {
-                    "error": f"render: could not store {pdf_key}: {exc}",
-                    **_dated_dir_update(state, base_dir),
-                }
+            )
+            return {
+                "error": f"render: could not store {pdf_key}: {exc}",
+                **_dated_dir_update(state, base_dir),
+            }
         logger.info(
             json.dumps({"node": "render", "session_id": state.session_id, "pdf_path": output_path})
         )

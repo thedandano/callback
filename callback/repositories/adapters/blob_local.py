@@ -8,6 +8,7 @@ test redirect is honored.
 
 from __future__ import annotations
 
+import logging
 import shutil
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -15,6 +16,8 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from callback.config import paths
 from callback.repositories.ports import BlobKeyError
+
+logger = logging.getLogger(__name__)
 
 _NAMESPACE_ROOTS: dict[str, Callable[[], Path]] = {
     "resumes": lambda: paths.inputs_dir(),
@@ -52,11 +55,24 @@ class LocalBlobs:
         return target
 
     def commit(self, key: str, path: Path) -> None:
-        if path.resolve() != self._path(key).resolve():
-            self.put_file(key, path)
+        """Publish a finished file. Nothing to do when it already is the key's file, and a file
+        outside the namespace folder (a sandbox output_dir) stays where it is: copying it into
+        the applications folder would be a second local copy."""
+        namespace, _ = _split_key(key)
+        resolved = path.resolve()
+        if resolved == self._path(key).resolve():
+            return
+        if not resolved.is_relative_to(_NAMESPACE_ROOTS[namespace]().resolve()):
+            logger.debug(
+                "not copying %s: outside the %s folder, so it stays where it is", path, namespace
+            )
+            return
+        self.put_file(key, path)
 
     def put_file(self, key: str, path: Path) -> None:
-        shutil.copy2(path, self.write_target(key))
+        target = self.write_target(key)
+        if path.resolve() != target.resolve():  # registering the file that is already there
+            shutil.copy2(path, target)
 
     def exists(self, key: str) -> bool:
         return self._path(key).is_file()

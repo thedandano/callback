@@ -48,7 +48,7 @@ def test_output_dir_redirects_without_a_second_copy(render_state, tmp_path):  # 
         "apps_exists": (tmp_path / "apps").exists(),
     } == {
         "writes": [str(out / "Jane_Doe_Acme_Resume.pdf")],
-        "pdf_key": None,
+        "pdf_key": KEY,
         "apps_exists": False,
     }
 
