@@ -86,6 +86,13 @@ def profile_db_path() -> Path:
     return session_dir() / "profile-sessions.db"
 
 
+def blob_cache_dir() -> Path:
+    """Local copies of remote blobs (S3 adapter). Files older than 24 h are purged when the
+    adapter is built; a file written for `write_target` stays until then so later steps
+    (page count, parse) can read it after the upload."""
+    return state_dir() / "blob-cache"
+
+
 def log_path() -> Path:
     return state_dir() / "server.log"
 
