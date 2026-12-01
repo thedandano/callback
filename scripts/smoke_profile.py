@@ -66,8 +66,8 @@ def main():
         )
         print("create_story response:", json.dumps(r3, indent=2))
         assert r3["status"] == "ok", f"Expected status='ok', got {r3['status']}"
-        assert r3.get("next_action") == "compile_profile"
-        assert r3["data"]["needs_compile"] is True
+        assert r3["data"]["needs_compile"] is False  # recompiled in the same call
+        assert "compiled_profile" in r3["data"]
 
         print("\nSMOKE OK: profile tools executed end-to-end")
         return 0
