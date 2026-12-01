@@ -17,7 +17,7 @@ services:
       retries: 30
 
   minio:
-    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    image: cgr.dev/chainguard/minio@sha256:fdbc0d5b977a24ad86a8525f49c6bec64fe869742f92b9009957e67f80729ae4  # official minio/minio images are no longer published
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: callback-dev-only
