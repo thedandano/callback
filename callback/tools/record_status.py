@@ -67,10 +67,9 @@ def record_status(
         salary_range=salary_range,
     )
     try:
-        store = get_storage().ledger
-        if job_key and not store.job_exists(job_key):
-            return err("ledger", "unknown_job", f"no job with job_key: {job_key!r}")
-        added = store.record_status(update)
+        added = get_storage().ledger.record_status(update)
+    except ledger.UnknownJobError as exc:
+        return err("ledger", "unknown_job", str(exc))
     except ledger.AmbiguousJobMatchError as exc:
         return err(
             "ledger",

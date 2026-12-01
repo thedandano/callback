@@ -63,6 +63,14 @@ class AmbiguousJobMatchError(Exception):
         super().__init__(f"ambiguous company+title match: {candidates}")
 
 
+class UnknownJobError(Exception):
+    """A status named a job_key that is not in the ledger."""
+
+    def __init__(self, job_key: str):
+        self.job_key = job_key
+        super().__init__(f"no job with job_key: {job_key!r}")
+
+
 def _insert(conn: Connection, table: Table) -> Any:
     """The dialect's INSERT, which alone offers `ON CONFLICT` and `excluded`."""
     return (postgresql.insert if conn.dialect.name == "postgresql" else sqlite.insert)(table)
@@ -232,8 +240,8 @@ def record_imported_run_if_absent(conn: Connection, run: RunRecord) -> bool:
             return False
         key = _upsert_run_job(conn, run)
         statement = _insert(conn, runs).values(**_run_values(run, key))
-        result = conn.execute(statement.on_conflict_do_nothing(index_elements=[runs.c.session_id]))
-        return result.rowcount == 1
+        inserted = statement.on_conflict_do_nothing(index_elements=[runs.c.session_id])
+        return conn.execute(inserted.returning(runs.c.session_id)).first() is not None
 
 
 def _upsert_run_job(conn: Connection, run: RunRecord) -> str:
@@ -387,8 +395,10 @@ def _insert_status(
             source=source,
         )
         .on_conflict_do_nothing()
+        .returning(status_events.c.id)
     )
-    return conn.execute(statement).rowcount == 1
+    # RETURNING, not rowcount: Postgres reports no rowcount for an INSERT that returns the new id.
+    return conn.execute(statement).first() is not None
 
 
 def add_status(
@@ -552,9 +562,12 @@ def record_status(conn: Connection, update: StatusUpdate) -> bool:
     With a job_key, the job must exist; URL, company, title, and salary_range only fill empty
     fields. With no URL, an existing job with the same company and title (ignoring case and
     spacing) is reused.
-    Otherwise the job is created or merged from url / company + title.
+    Otherwise the job is created or merged from url / company + title. A job_key that is not in
+    the ledger raises UnknownJobError before anything is written.
     """
     with _write(conn):
+        if update.job_key and not job_exists(conn, update.job_key):
+            raise UnknownJobError(update.job_key)
         if key := _existing_job_key(conn, update):
             _merge_url_job(conn, update, key)
             _fill_job_from_update(conn, update, key)
