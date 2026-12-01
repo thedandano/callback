@@ -203,6 +203,33 @@ def canonical_timestamp(value: str) -> str:
         return value
 
 
+def _instant(value: str) -> datetime | None:
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+
+
+def earlier_timestamp(existing: str, new: str) -> str:
+    """The earlier of two stored timestamps, blank ones losing.
+
+    Compares the instants (so `+02:00` and `Z` forms order correctly). When either is not ISO
+    text it falls back to comparing the text, and logs a warning.
+    """
+    if not new:
+        return existing
+    if not existing:
+        return new
+    old_instant, new_instant = _instant(existing), _instant(new)
+    if old_instant is None or new_instant is None:
+        _log.warning(
+            json.dumps({"event": "ledger_timestamp_compared_as_text", "a": existing, "b": new})
+        )
+        return min(existing, new)
+    return new if new_instant < old_instant else existing
+
+
 def clean_salary(value: str | None) -> str | None:
     """The salary text, or None when it is blank or a placeholder such as `Not listed`."""
     folded = norm_text(value)

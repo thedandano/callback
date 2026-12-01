@@ -12,9 +12,9 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import AbstractContextManager
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Protocol
 
-from callback.models.ledger import RunRecord, StatusUpdate
+from callback.models.ledger import JobFields, JobNameMatch, RunRecord, StatusUpdate
 from callback.models.preferences import SearchPreferences
 from callback.models.profile import CompiledProfile, CreatedStory
 
@@ -96,6 +96,11 @@ class LedgerRepo(Protocol):
 
     def job_exists(self, job_key: str) -> bool: ...
 
+    def recorded_pdf_path(self, ref: str) -> str | None:
+        """The PDF path of a run (`ref` a session_id) or of a job's latest run that has one
+        (`ref` a job_key); None when there is none."""
+        ...
+
     def find_job(self, *, url: str | None, company: str | None, title: str | None) -> dict: ...
 
     def export_jobs(self, *, status_prefix: str | None, since: str | None) -> list[dict]: ...
@@ -104,14 +109,47 @@ class LedgerRepo(Protocol):
 
     def export_contacts(self, *, status_prefix: str | None, since: str | None) -> list[dict]: ...
 
-    def connection(self) -> AbstractContextManager[Any]:
-        """A raw store handle for the one-time importers in `services/ledger_import.py`.
+    # The one-time importers (`services/ledger_import.py`) work through these.
 
-        Transitional: it exists only until the importers are rewritten over this port. The
-        handle is closed on exit, and driver errors raised inside the block surface as
-        StorageError.
-        """
+    def count_jobs(self) -> int: ...
+
+    def record_imported_run_if_absent(self, run: RunRecord) -> bool:
+        """Insert an imported run once; False when the session already has a run."""
         ...
+
+    def add_status(
+        self, *, job_key: str, status: str, recorded_at: str, note: str | None, source: str
+    ) -> bool:
+        """True when a new event was stored, False for an exact repeat."""
+        ...
+
+    def upsert_job(
+        self,
+        *,
+        url: str | None,
+        company: str | None,
+        title: str | None,
+        seen_at: str,
+        salary_range: str | None = None,
+    ) -> str:
+        """Create or merge a job and return its key."""
+        ...
+
+    def fill_job(
+        self, job_key: str, *, url: str | None, salary_range: str | None, seen_at: str
+    ) -> None:
+        """Fill the job's empty url and salary range; pull first_seen earlier if `seen_at` is."""
+        ...
+
+    def job_key_by_name(self, company: str, title: str) -> JobNameMatch: ...
+
+    def job_key_for_stored_url(self, url: str) -> str | None: ...
+
+    def job_fields(self, job_key: str) -> JobFields | None: ...
+
+    def has_status_event(
+        self, *, job_key: str, status: str, recorded_at: str, source: str, note: str | None
+    ) -> bool: ...
 
 
 class BlobStore(Protocol):

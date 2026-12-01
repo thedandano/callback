@@ -1,129 +1,58 @@
-"""Global application ledger: one SQLite file (`paths.ledger_path()`) for every job seen.
+"""Global application ledger: jobs, tailoring runs, and status events, in SQL.
 
-Holds jobs, tailoring runs, and status events. Opens in WAL mode so a reader never blocks the
-writer, and status events are append-only: a repeat of the same event is ignored, never rewritten.
+Every function takes a SQLAlchemy `Connection` and is written in SQLAlchemy Core, so the same
+code runs on SQLite (`ledger_schema.connect`) and Postgres. Text matching that SQLite did with a
+custom `norm_text` function, JSON totals and timestamp ordering happen in Python, so no query
+depends on a dialect's string, JSON or date functions. Status events are append-only: a repeat of
+the same event is ignored, never rewritten.
+
+ponytail: lookups by company, title or status prefix, and the exports, read the whole table and
+filter in Python. Fine for one person's ledger; push the filter into SQL if it ever holds
+hundreds of thousands of rows.
 """
 
 from __future__ import annotations
 
 import json
 import logging
-import sqlite3
-from pathlib import Path
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import Any
 
-from callback.config import paths
-from callback.models.ledger import JobNameMatch, RunRecord, StatusUpdate
+from sqlalchemy import Connection, Row, Table, delete, exists, func, or_, select, update
+from sqlalchemy.dialects import postgresql, sqlite
+
+from callback.models.ledger import JobFields, JobNameMatch, RunRecord, StatusUpdate
 from callback.repositories.ledger_keys import (
     canonical_timestamp,
     clean_salary,
     clean_url,
+    earlier_timestamp,
     job_key,
     norm_text,
+    normalize_url,
     optional_text,
 )
+from callback.repositories.ledger_schema import connect, jobs, runs, status_events
+
+__all__ = ["connect"]  # `ledger.connect` stays the way to open the local SQLite ledger.
 
 _log = logging.getLogger(__name__)
 
-_BUSY_TIMEOUT_S = 5.0
-
-_SCHEMA = """
-CREATE TABLE IF NOT EXISTS jobs (
-    job_key TEXT PRIMARY KEY,
-    url TEXT,
-    company TEXT,
-    title TEXT,
-    salary_range TEXT,
-    first_seen TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS runs (
-    session_id TEXT PRIMARY KEY,
-    job_key TEXT NOT NULL REFERENCES jobs(job_key),
-    finalized_at TEXT NOT NULL,
-    jd_text TEXT,
-    keywords TEXT,
-    tailored_resume_text TEXT,
-    pdf_path TEXT,
-    render_page_count INTEGER,
-    render_warnings TEXT,
-    scores TEXT,
-    uncovered_skills TEXT,
-    outcome TEXT
-);
-CREATE TABLE IF NOT EXISTS status_events (
-    id INTEGER PRIMARY KEY,
-    job_key TEXT NOT NULL REFERENCES jobs(job_key),
-    status TEXT NOT NULL,
-    recorded_at TEXT NOT NULL,
-    note TEXT,
-    source TEXT NOT NULL
-);
-"""
-
-_CREATE_STATUS_EVENT_IDENTITY_INDEX = """
-CREATE UNIQUE INDEX IF NOT EXISTS status_events_identity
-ON status_events (job_key, status, recorded_at, source, ifnull(note, ''))
-"""
-
-_UPSERT_JOB = """
-INSERT INTO jobs (job_key, url, company, title, salary_range, first_seen)
-VALUES (?, ?, ?, ?, ?, ?)
-ON CONFLICT(job_key) DO UPDATE SET
-    url = COALESCE(NULLIF(jobs.url, ''), excluded.url),
-    company = COALESCE(NULLIF(jobs.company, ''), excluded.company),
-    title = COALESCE(NULLIF(jobs.title, ''), excluded.title),
-    salary_range = COALESCE(NULLIF(jobs.salary_range, ''), excluded.salary_range),
-    first_seen = CASE
-        WHEN excluded.first_seen = '' THEN jobs.first_seen
-        WHEN jobs.first_seen = '' THEN excluded.first_seen
-        WHEN julianday(excluded.first_seen) IS NULL OR julianday(jobs.first_seen) IS NULL
-            THEN MIN(jobs.first_seen, excluded.first_seen)
-        WHEN julianday(excluded.first_seen) < julianday(jobs.first_seen)
-            THEN excluded.first_seen
-        ELSE jobs.first_seen
-    END
-"""
-
-_FILL_JOB_FROM_URL_JOB = """
-UPDATE jobs SET
-    company = COALESCE(NULLIF(company, ''), (SELECT company FROM jobs WHERE job_key = ?)),
-    title = COALESCE(NULLIF(title, ''), (SELECT title FROM jobs WHERE job_key = ?)),
-    salary_range = COALESCE(
-        NULLIF(salary_range, ''), (SELECT salary_range FROM jobs WHERE job_key = ?)
-    ),
-    first_seen = CASE
-        WHEN first_seen = '' THEN (SELECT first_seen FROM jobs WHERE job_key = ?)
-        ELSE MIN(
-            first_seen,
-            COALESCE(NULLIF((SELECT first_seen FROM jobs WHERE job_key = ?), ''), first_seen)
-        )
-    END
-WHERE job_key = ?
-"""
-
-_UPSERT_RUN = """
-INSERT INTO runs (session_id, job_key, finalized_at, jd_text, keywords, tailored_resume_text,
-                  pdf_path, render_page_count, render_warnings, scores, uncovered_skills, outcome)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT(session_id) DO UPDATE SET
-    job_key = excluded.job_key,
-    finalized_at = excluded.finalized_at,
-    jd_text = excluded.jd_text,
-    keywords = excluded.keywords,
-    tailored_resume_text = excluded.tailored_resume_text,
-    pdf_path = excluded.pdf_path,
-    render_page_count = excluded.render_page_count,
-    render_warnings = excluded.render_warnings,
-    scores = excluded.scores,
-    uncovered_skills = excluded.uncovered_skills,
-    outcome = excluded.outcome
-"""
-
-_INSERT_RUN_IF_ABSENT = """
-INSERT INTO runs (session_id, job_key, finalized_at, jd_text, keywords, tailored_resume_text,
-                  pdf_path, render_page_count, render_warnings, scores, uncovered_skills, outcome)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT(session_id) DO NOTHING
-"""
+_JOB_FILL_COLUMNS = ("url", "company", "title", "salary_range")
+_RUN_COLUMNS = (
+    "job_key",
+    "finalized_at",
+    "jd_text",
+    "keywords",
+    "tailored_resume_text",
+    "pdf_path",
+    "render_page_count",
+    "render_warnings",
+    "scores",
+    "uncovered_skills",
+    "outcome",
+)
 
 
 class AmbiguousJobMatchError(Exception):
@@ -134,35 +63,47 @@ class AmbiguousJobMatchError(Exception):
         super().__init__(f"ambiguous company+title match: {candidates}")
 
 
-def connect(path: Path | None = None) -> sqlite3.Connection:
-    """Open the ledger. WAL needs a local filesystem; a network drive will fail here."""
-    path = path or paths.ledger_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(path), timeout=_BUSY_TIMEOUT_S)
-    try:
-        conn.create_function("norm_text", 1, _sql_norm_text, deterministic=True)
-        conn.execute("PRAGMA journal_mode=WAL")
-        conn.execute("PRAGMA foreign_keys=ON")
-        conn.executescript(_SCHEMA)
-        conn.execute(_CREATE_STATUS_EVENT_IDENTITY_INDEX)
-    except sqlite3.Error as exc:
-        conn.close()
-        _log.warning(
-            json.dumps({"event": "ledger_open_failed", "path": str(path), "error": str(exc)})
-        )
-        raise
-    return conn
+class UnknownJobError(Exception):
+    """A status named a job_key that is not in the ledger."""
+
+    def __init__(self, job_key: str):
+        self.job_key = job_key
+        super().__init__(f"no job with job_key: {job_key!r}")
 
 
-def _sql_norm_text(value: object) -> str | None:
-    """SQL `norm_text`: casefold and collapse text for company/title lookup; non-text gives NULL."""
-    if not isinstance(value, str):
-        return None
-    return norm_text(value)
+def _insert(conn: Connection, table: Table) -> Any:
+    """The dialect's INSERT, which alone offers `ON CONFLICT` and `excluded`."""
+    return (postgresql.insert if conn.dialect.name == "postgresql" else sqlite.insert)(table)
+
+
+@contextmanager
+def _write(conn: Connection) -> Iterator[None]:
+    """One write transaction. SQLite takes its write lock up front (`BEGIN IMMEDIATE`), so two
+    callback processes queue instead of failing on a lock upgrade; Postgres uses its default.
+
+    Anything the caller left pending, including a read's implicit transaction, is committed first.
+    """
+    if conn.in_transaction():
+        conn.commit()
+    with conn.begin():
+        if conn.dialect.name == "sqlite":
+            conn.exec_driver_sql("BEGIN IMMEDIATE")
+        yield
+
+
+def _lock_session(conn: Connection, session_id: str) -> None:
+    """Serialize writers of one session id on Postgres; SQLite's `_write` lock already does."""
+    if conn.dialect.name == "postgresql":
+        conn.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(session_id, 0))))
+
+
+def _first(current: str | None, fallback: str | None) -> str | None:
+    """`COALESCE(NULLIF(current, ''), fallback)`: a blank value is filled."""
+    return current if current else fallback
 
 
 def _upsert_job(
-    conn: sqlite3.Connection,
+    conn: Connection,
     *,
     url: str | None,
     company: str | None,
@@ -175,28 +116,38 @@ def _upsert_job(
     """Insert or merge a job row without committing; callers own the transaction.
 
     `key` overrides the computed job key; the run recorders use it to attach to an existing job.
-    Blank text and salary placeholders are stored as NULL so a later call can fill them.
+    Blank text and salary placeholders are stored as NULL so a later call can fill them. An
+    existing job keeps its non-blank fields and the earlier first_seen.
     """
     company = optional_text(company)
     title = optional_text(title)
     salary_range = clean_salary(salary_range) or None
     key = key or job_key(url, company, title, jd_text)
+    seen = canonical_timestamp(seen_at)
+    stored = conn.execute(select(jobs.c.first_seen).where(jobs.c.job_key == key)).scalar()
+    statement = _insert(conn, jobs).values(
+        job_key=key,
+        url=clean_url(url),
+        company=company,
+        title=title,
+        salary_range=salary_range,
+        first_seen=seen,
+    )
+    fills = {
+        name: func.coalesce(func.nullif(jobs.c[name], ""), statement.excluded[name])
+        for name in _JOB_FILL_COLUMNS
+    }
+    first_seen = seen if stored is None else earlier_timestamp(stored, seen)
     conn.execute(
-        _UPSERT_JOB,
-        (
-            key,
-            clean_url(url),
-            company,
-            title,
-            salary_range,
-            canonical_timestamp(seen_at),
-        ),
+        statement.on_conflict_do_update(
+            index_elements=[jobs.c.job_key], set_={**fills, "first_seen": first_seen}
+        )
     )
     return key
 
 
 def upsert_job(
-    conn: sqlite3.Connection,
+    conn: Connection,
     *,
     url: str | None,
     company: str | None,
@@ -205,7 +156,7 @@ def upsert_job(
     salary_range: str | None = None,
     jd_text: str | None = None,
 ) -> str:
-    with conn:
+    with _write(conn):
         return _upsert_job(
             conn,
             url=url,
@@ -217,59 +168,83 @@ def upsert_job(
         )
 
 
+def fill_job(
+    conn: Connection, key: str, *, url: str | None, salary_range: str | None, seen_at: str
+) -> None:
+    """Fill a job's empty url and salary range, and pull first_seen earlier when `seen_at` is."""
+    seen = canonical_timestamp(seen_at)
+    with _write(conn):
+        stored = conn.execute(select(jobs.c.first_seen).where(jobs.c.job_key == key)).scalar()
+        conn.execute(
+            update(jobs)
+            .where(jobs.c.job_key == key)
+            .values(
+                salary_range=func.coalesce(
+                    func.nullif(jobs.c.salary_range, ""), clean_salary(salary_range)
+                ),
+                url=func.coalesce(func.nullif(jobs.c.url, ""), normalize_url(url) if url else None),
+                first_seen=seen if stored is None else earlier_timestamp(stored, seen),
+            )
+        )
+
+
 def _json_or_null(value: object) -> str | None:
     return None if value is None else json.dumps(value)
 
 
-def record_run(conn: sqlite3.Connection, run: RunRecord) -> None:
+def _run_values(run: RunRecord, key: str) -> dict[str, object]:
+    """The `runs` row for a run. Serializing here makes bad data fail before any write."""
+    return {
+        "session_id": run.session_id,
+        "job_key": key,
+        "finalized_at": canonical_timestamp(run.timestamp),
+        "jd_text": run.jd_text,
+        "keywords": _json_or_null(run.keywords),
+        "tailored_resume_text": run.tailored_resume_text,
+        "pdf_path": run.pdf_path,
+        "render_page_count": run.render_page_count,
+        "render_warnings": json.dumps(run.render_warnings),
+        "scores": json.dumps(run.scores),
+        "uncovered_skills": json.dumps(run.uncovered_skills),
+        "outcome": json.dumps(run.outcome),
+    }
+
+
+def record_run(conn: Connection, run: RunRecord) -> None:
     """Save a run and its job in one transaction.
 
     A session already recorded keeps its job on a retry; the retry's metadata only fills that
     job's empty fields.
     """
-    # Serialize first so bad data fails before anything is written.
-    blobs = (
-        _json_or_null(run.keywords),
-        json.dumps(run.render_warnings),
-        json.dumps(run.scores),
-        json.dumps(run.uncovered_skills),
-        json.dumps(run.outcome),
-    )
-    with conn:
+    _run_values(run, "")  # Serialize first so bad data fails before anything is written.
+    with _write(conn):
         key = _upsert_run_job(conn, run)
+        statement = _insert(conn, runs).values(**_run_values(run, key))
         conn.execute(
-            _UPSERT_RUN,
-            (
-                run.session_id,
-                key,
-                canonical_timestamp(run.timestamp),
-                run.jd_text,
-                blobs[0],
-                run.tailored_resume_text,
-                run.pdf_path,
-                run.render_page_count,
-                *blobs[1:],
-            ),
+            statement.on_conflict_do_update(
+                index_elements=[runs.c.session_id],
+                set_={name: statement.excluded[name] for name in _RUN_COLUMNS},
+            )
         )
 
 
-def record_imported_run_if_absent(conn: sqlite3.Connection, run: RunRecord) -> bool:
+def record_imported_run_if_absent(conn: Connection, run: RunRecord) -> bool:
     """Insert an imported run once without changing a live run with the same session id.
 
     The check and the insert share one transaction, and a run that exists leaves its job alone.
     """
-    blobs = _run_blobs(run)
-    with conn:
-        if not conn.in_transaction:
-            conn.execute("BEGIN IMMEDIATE")
+    _run_values(run, "")
+    with _write(conn):
+        _lock_session(conn, run.session_id)
         if _run_exists(conn, run.session_id):
             return False
         key = _upsert_run_job(conn, run)
-        cursor = conn.execute(_INSERT_RUN_IF_ABSENT, _run_values(run, key, blobs))
-    return cursor.rowcount == 1
+        statement = _insert(conn, runs).values(**_run_values(run, key))
+        inserted = statement.on_conflict_do_nothing(index_elements=[runs.c.session_id])
+        return conn.execute(inserted.returning(runs.c.session_id)).first() is not None
 
 
-def _upsert_run_job(conn: sqlite3.Connection, run: RunRecord) -> str:
+def _upsert_run_job(conn: Connection, run: RunRecord) -> str:
     """Upsert the run's job.
 
     A session already in `runs` stays on its job (a retry). An existing URL-keyed job wins over
@@ -278,10 +253,10 @@ def _upsert_run_job(conn: sqlite3.Connection, run: RunRecord) -> str:
     carrying it (or a URL-less same-name job).
     """
     existing = conn.execute(
-        "SELECT job_key FROM runs WHERE session_id = ?", (run.session_id,)
-    ).fetchone()
+        select(runs.c.job_key).where(runs.c.session_id == run.session_id)
+    ).scalar()
     if existing:
-        key = existing[0]
+        key = existing
     else:
         cleaned = clean_url(run.jd_url)
         key = cleaned if cleaned and job_exists(conn, cleaned) else None
@@ -301,7 +276,7 @@ def _upsert_run_job(conn: sqlite3.Connection, run: RunRecord) -> str:
     )
 
 
-def _same_name_job_key(conn: sqlite3.Connection, run: RunRecord) -> str | None:
+def _same_name_job_key(conn: Connection, run: RunRecord) -> str | None:
     """Key of the one same-name job a run belongs to (scan-then-tailor), else None.
 
     Joins when company and title match exactly one job that has no other runs. A run with a
@@ -332,8 +307,8 @@ def _same_name_job_key(conn: sqlite3.Connection, run: RunRecord) -> str | None:
     if cleaned and not _url_compatible(conn, match.job_key, cleaned):
         return None
     other_runs = conn.execute(
-        "SELECT 1 FROM runs WHERE job_key = ? AND session_id != ?", (match.job_key, run.session_id)
-    ).fetchone()
+        select(1).where(runs.c.job_key == match.job_key, runs.c.session_id != run.session_id)
+    ).first()
     if other_runs is None:
         _log.warning(
             json.dumps(
@@ -353,51 +328,31 @@ def _same_name_job_key(conn: sqlite3.Connection, run: RunRecord) -> str | None:
     return None
 
 
-def _url_compatible(conn: sqlite3.Connection, job_key: str, cleaned_url: str) -> bool:
+def _url_compatible(conn: Connection, job_key: str, cleaned_url: str) -> bool:
     """True when the job has no URL yet, or already stores this cleaned URL."""
-    row = conn.execute("SELECT url FROM jobs WHERE job_key = ?", (job_key,)).fetchone()
+    row = conn.execute(select(jobs.c.url).where(jobs.c.job_key == job_key)).first()
     stored = clean_url(row[0]) if row else None
     return stored is None or stored == cleaned_url
 
 
-def _run_exists(conn: sqlite3.Connection, session_id: str) -> bool:
-    row = conn.execute("SELECT 1 FROM runs WHERE session_id = ?", (session_id,)).fetchone()
-    return row is not None
+def _run_exists(conn: Connection, session_id: str) -> bool:
+    return conn.execute(select(1).where(runs.c.session_id == session_id)).first() is not None
 
 
-def job_key_by_name(conn: sqlite3.Connection, company: str, title: str) -> JobNameMatch:
-    """The same-name job key, plus all candidates when several jobs match."""
-    rows = conn.execute(
-        "SELECT job_key FROM jobs WHERE norm_text(company) = norm_text(?) "
-        "AND norm_text(title) = norm_text(?)",
-        (company, title),
-    ).fetchall()
-    matches = [row[0] for row in rows]
+def job_key_by_name(conn: Connection, company: str, title: str) -> JobNameMatch:
+    """The same-name job key, plus all candidates when several jobs match.
+
+    Names match ignoring case and spacing (`norm_text`), compared in Python.
+    """
+    wanted = (norm_text(company), norm_text(title))
+    rows = conn.execute(select(jobs.c.job_key, jobs.c.company, jobs.c.title)).all()
+    # Sorted in Python (code-point order): a SQL ORDER BY follows the database collation.
+    matches = sorted(
+        key
+        for key, name, role in rows
+        if name is not None and role is not None and (norm_text(name), norm_text(role)) == wanted
+    )
     return JobNameMatch(matches[0] if len(matches) == 1 else None, tuple(matches))
-
-
-def _run_blobs(run: RunRecord) -> tuple[str | None, str, str, str, str]:
-    return (
-        _json_or_null(run.keywords),
-        json.dumps(run.render_warnings),
-        json.dumps(run.scores),
-        json.dumps(run.uncovered_skills),
-        json.dumps(run.outcome),
-    )
-
-
-def _run_values(run: RunRecord, key: str, blobs: tuple[str | None, str, str, str, str]) -> tuple:
-    return (
-        run.session_id,
-        key,
-        canonical_timestamp(run.timestamp),
-        run.jd_text,
-        blobs[0],
-        run.tailored_resume_text,
-        run.pdf_path,
-        run.render_page_count,
-        *blobs[1:],
-    )
 
 
 def _salary_range(keywords: dict | None) -> str | None:
@@ -420,7 +375,7 @@ def _text_or_number_field(keywords: dict | None, name: str) -> str | None:
 
 
 def _insert_status(
-    conn: sqlite3.Connection,
+    conn: Connection,
     *,
     job_key: str,
     status: str,
@@ -429,16 +384,24 @@ def _insert_status(
     source: str,
 ) -> bool:
     """Append a status event without committing; callers own the transaction."""
-    cursor = conn.execute(
-        "INSERT INTO status_events (job_key, status, recorded_at, note, source) "
-        "VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
-        (job_key, status, canonical_timestamp(recorded_at), note, source),
+    statement = (
+        _insert(conn, status_events)
+        .values(
+            job_key=job_key,
+            status=status,
+            recorded_at=canonical_timestamp(recorded_at),
+            note=note,
+            source=source,
+        )
+        .on_conflict_do_nothing()
+        .returning(status_events.c.id)
     )
-    return cursor.rowcount == 1
+    # RETURNING, not rowcount: Postgres reports no rowcount for an INSERT that returns the new id.
+    return conn.execute(statement).first() is not None
 
 
 def add_status(
-    conn: sqlite3.Connection,
+    conn: Connection,
     *,
     job_key: str,
     status: str,
@@ -447,7 +410,7 @@ def add_status(
     source: str,
 ) -> bool:
     """Append a status event. Returns True if a new row was added, False for an exact repeat."""
-    with conn:
+    with _write(conn):
         return _insert_status(
             conn,
             job_key=job_key,
@@ -458,7 +421,7 @@ def add_status(
         )
 
 
-def _existing_job_key(conn: sqlite3.Connection, update: StatusUpdate) -> str | None:
+def _existing_job_key(conn: Connection, update: StatusUpdate) -> str | None:
     """The job a status names: its job_key, a pasted job given this URL, or a name match.
 
     An existing URL-keyed job wins over a same-name pasted job so Applied does not attach the
@@ -484,7 +447,7 @@ def _existing_job_key(conn: sqlite3.Connection, update: StatusUpdate) -> str | N
 
 
 def _unique_name_job(
-    conn: sqlite3.Connection, company: str, title: str, cleaned_url: str | None
+    conn: Connection, company: str, title: str, cleaned_url: str | None
 ) -> str | None:
     """The one same-name job, optionally requiring its URL to be empty or cleaned_url.
 
@@ -503,62 +466,110 @@ def _unique_name_job(
     return match.job_key
 
 
-def _pasted_job_with_url(conn: sqlite3.Connection, url: str) -> str | None:
+def job_key_for_stored_url(conn: Connection, url: str) -> str | None:
+    """The newest job whose stored URL is `url` (a pasted: job later given a URL), if any."""
+    rows = conn.execute(select(jobs.c.job_key, jobs.c.first_seen).where(jobs.c.url == url)).all()
+    return max(rows, key=lambda row: row.first_seen).job_key if rows else None
+
+
+def _pasted_job_with_url(conn: Connection, url: str) -> str | None:
     """A company + title job that was later given this URL (its key stays pasted:), if any."""
     if job_exists(conn, url):
         return None
-    row = conn.execute(
-        "SELECT job_key FROM jobs WHERE url = ? ORDER BY first_seen DESC LIMIT 1", (url,)
-    ).fetchone()
-    return row[0] if row else None
+    return job_key_for_stored_url(conn, url)
 
 
-def record_status(conn: sqlite3.Connection, update: StatusUpdate) -> bool:
+def _absorb_url_job(conn: Connection, key: str, url_key: str) -> None:
+    """Fold the URL-keyed job `url_key` into `key`: fill gaps, move events and runs, delete it."""
+    both = {
+        row.job_key: row
+        for row in conn.execute(select(jobs).where(jobs.c.job_key.in_([key, url_key])))
+    }
+    target, source = both[key], both[url_key]
+    first_seen = (
+        source.first_seen
+        if target.first_seen == ""
+        else min(target.first_seen, source.first_seen or target.first_seen)
+    )
+    conn.execute(
+        update(jobs)
+        .where(jobs.c.job_key == key)
+        .values(
+            company=_first(target.company, source.company),
+            title=_first(target.title, source.title),
+            salary_range=_first(target.salary_range, source.salary_range),
+            first_seen=first_seen,
+        )
+    )
+    twin = status_events.alias("twin")
+    already_there = exists().where(
+        twin.c.job_key == key,
+        twin.c.status == status_events.c.status,
+        twin.c.recorded_at == status_events.c.recorded_at,
+        twin.c.source == status_events.c.source,
+        func.coalesce(twin.c.note, "") == func.coalesce(status_events.c.note, ""),
+    )
+    conn.execute(
+        update(status_events)
+        .where(status_events.c.job_key == url_key, ~already_there)
+        .values(job_key=key)
+    )
+    # Leftovers are exact duplicates under the identity index.
+    conn.execute(delete(status_events).where(status_events.c.job_key == url_key))
+    conn.execute(update(runs).where(runs.c.job_key == url_key).values(job_key=key))
+    conn.execute(delete(jobs).where(jobs.c.job_key == url_key))
+
+
+def _merge_url_job(conn: Connection, update: StatusUpdate, key: str) -> None:
+    """With a job_key and a URL, absorb the URL-keyed job when it is the same posting."""
+    cleaned_url = clean_url(update.url)
+    if not (update.job_key and cleaned_url):
+        return
+    url_key = job_key(cleaned_url, None, None)
+    if url_key == key or not job_exists(conn, url_key):
+        return
+    target = conn.execute(select(jobs.c.url).where(jobs.c.job_key == key)).first()
+    if target is None:
+        return
+    stored_url = clean_url(target[0])
+    if stored_url is None or stored_url == cleaned_url:
+        _absorb_url_job(conn, key, url_key)
+
+
+def _fill_job_from_update(conn: Connection, update_: StatusUpdate, key: str) -> None:
+    values = {
+        "url": clean_url(update_.url),
+        "company": optional_text(update_.company),
+        "title": optional_text(update_.title),
+        "salary_range": clean_salary(update_.salary_range) or None,
+    }
+    conn.execute(
+        update(jobs)
+        .where(jobs.c.job_key == key)
+        .values(
+            {
+                name: func.coalesce(func.nullif(jobs.c[name], ""), value)
+                for name, value in values.items()
+            }
+        )
+    )
+
+
+def record_status(conn: Connection, update: StatusUpdate) -> bool:
     """Write the job and its status event in one transaction; True if the event is new.
 
     With a job_key, the job must exist; URL, company, title, and salary_range only fill empty
     fields. With no URL, an existing job with the same company and title (ignoring case and
     spacing) is reused.
-    Otherwise the job is created or merged from url / company + title.
+    Otherwise the job is created or merged from url / company + title. A job_key that is not in
+    the ledger raises UnknownJobError before anything is written.
     """
-    with conn:
+    with _write(conn):
+        if update.job_key and not job_exists(conn, update.job_key):
+            raise UnknownJobError(update.job_key)
         if key := _existing_job_key(conn, update):
-            cleaned_url = clean_url(update.url)
-            if update.job_key and cleaned_url:
-                url_key = job_key(cleaned_url, None, None)
-                target_url = conn.execute(
-                    "SELECT url FROM jobs WHERE job_key = ?", (key,)
-                ).fetchone()
-                stored_url = clean_url(target_url[0]) if target_url else None
-                can_merge = target_url is not None and (
-                    stored_url is None or stored_url == cleaned_url
-                )
-                if url_key != key and job_exists(conn, url_key) and can_merge:
-                    conn.execute(
-                        _FILL_JOB_FROM_URL_JOB, (url_key, url_key, url_key, url_key, url_key, key)
-                    )
-                    conn.execute(
-                        "UPDATE OR IGNORE status_events SET job_key = ? WHERE job_key = ?",
-                        (key, url_key),
-                    )
-                    # Leftovers are exact duplicates under the identity index.
-                    conn.execute("DELETE FROM status_events WHERE job_key = ?", (url_key,))
-                    conn.execute("UPDATE runs SET job_key = ? WHERE job_key = ?", (key, url_key))
-                    conn.execute("DELETE FROM jobs WHERE job_key = ?", (url_key,))
-            conn.execute(
-                "UPDATE jobs SET url = COALESCE(NULLIF(url, ''), ?), "
-                "company = COALESCE(NULLIF(company, ''), ?), "
-                "title = COALESCE(NULLIF(title, ''), ?), "
-                "salary_range = COALESCE(NULLIF(salary_range, ''), ?) "
-                "WHERE job_key = ?",
-                (
-                    cleaned_url,
-                    optional_text(update.company),
-                    optional_text(update.title),
-                    clean_salary(update.salary_range) or None,
-                    key,
-                ),
-            )
+            _merge_url_job(conn, update, key)
+            _fill_job_from_update(conn, update, key)
         else:
             key = _upsert_job(
                 conn,
@@ -590,86 +601,16 @@ EXPORT_COLUMNS = [
     "Score after",
     "Resume PDF",
 ]
-_FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r", "\n")
-# Unicode case-insensitive prefix; no LIKE, so wildcards in the prefix are literal.
-_STATUS_MATCH = (
-    "(:status IS NULL OR "
-    "substr(norm_text(e.status), 1, length(norm_text(:status))) = norm_text(:status))"
-)
-_EXPORT_SQL = f"""
-WITH latest_status AS (
-    SELECT job_key, status, recorded_at, note,
-           ROW_NUMBER() OVER (PARTITION BY job_key ORDER BY recorded_at DESC, id DESC) AS rn
-    FROM status_events
-), latest_run AS (
-    SELECT job_key, scores, pdf_path,
-           ROW_NUMBER() OVER (PARTITION BY job_key ORDER BY finalized_at DESC, rowid DESC) AS rn
-    FROM runs
-)
-SELECT j.company, j.title, j.url, j.salary_range, s.status, s.recorded_at, s.note,
-       json_extract(r.scores, '$.initial.total'), json_extract(r.scores, '$.final.total'),
-       r.pdf_path
-FROM jobs j
-LEFT JOIN latest_status s ON s.job_key = j.job_key AND s.rn = 1
-LEFT JOIN latest_run r ON r.job_key = j.job_key AND r.rn = 1
-WHERE (:status IS NULL AND :since IS NULL) OR EXISTS (
-    SELECT 1 FROM status_events e
-    WHERE e.job_key = j.job_key
-      AND {_STATUS_MATCH}
-      AND (:since IS NULL OR e.recorded_at >= :since)
-)
-ORDER BY s.recorded_at DESC, j.job_key
-"""
 EVENT_COLUMNS = ["Date", "Company", "Title", "URL", "Status", "Notes", "Source"]
-# An EDD-reportable event: a contact note, or an application or its confirmation.
-# Exclude notes whose `|`-segments include an exact `Not reportable` marker (leading or middle).
-_CONTACT_FILTER = """
-  AND instr('|' || replace(ifnull(norm_text(e.note), ''), ' | ', '|') || '|',
-            '|not reportable|') = 0
-  AND (norm_text(e.note) LIKE 'contact method:%'
-       OR norm_text(e.status) LIKE 'applied%'
-       OR norm_text(e.status) LIKE 'already applied%')
-"""
-
-
-def _events_sql(extra: str = "") -> str:
-    return f"""
-SELECT e.recorded_at, j.company, j.title, j.url, e.status, e.note, e.source
-FROM status_events e
-JOIN jobs j ON j.job_key = e.job_key
-WHERE {_STATUS_MATCH}
-  AND (:since IS NULL OR e.recorded_at >= :since){extra}
-ORDER BY e.recorded_at DESC, e.id DESC
-"""
-
-
-# True when any status event of the job proves a submission.
-_EVER_APPLIED_SQL = (
-    "EXISTS (SELECT 1 FROM status_events e WHERE e.job_key = j.job_key AND ("
-    "norm_text(e.status) LIKE 'applied%' OR norm_text(e.status) LIKE 'already applied%' "
-    "OR norm_text(e.status) LIKE 'interview%' OR norm_text(e.status) LIKE 'rejected%' "
-    "OR norm_text(e.status) LIKE 'offer%' "
-    # Legacy EDD work-search contacts are applications whatever the outcome (ledger_import's
-    # CONTACTS_SOURCE and NOT_REPORTABLE_PREFIX; importing them here would be a cycle).
-    "OR (e.source = 'contacts-import' AND ifnull(e.note, '') NOT LIKE 'Not reportable%')))"
-)
-_FIND_SQL = (
-    "SELECT j.company, j.title, j.url, s.status, " + _EVER_APPLIED_SQL + ", "
-    "s.recorded_at, j.job_key, "
-    "(SELECT json_extract(r.scores, '$.initial.total') FROM runs r "
-    "WHERE r.job_key = j.job_key ORDER BY r.finalized_at DESC, r.rowid DESC LIMIT 1), "
-    "(SELECT json_extract(r.scores, '$.final.total') FROM runs r "
-    "WHERE r.job_key = j.job_key ORDER BY r.finalized_at DESC, r.rowid DESC LIMIT 1) FROM jobs j "
-    "LEFT JOIN status_events s ON s.job_key = j.job_key WHERE {where} "
-    "ORDER BY {order} s.recorded_at DESC, s.id DESC LIMIT 1"
-)
-_BY_KEY = ("j.job_key = ?", "")
-# A job first keyed by company + title keeps its pasted: key after a URL is added to it.
-_BY_STORED_URL = ("j.url = ?", "j.first_seen DESC,")
-_BY_NAME = (
-    "norm_text(j.company) = norm_text(?) AND norm_text(j.title) = norm_text(?)",
-    "j.first_seen DESC,",
-)
+_FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r", "\n")
+# Statuses that prove a submission, compared on `norm_text` (casefolded, spacing collapsed).
+_SUBMISSION_PREFIXES = ("applied", "already applied", "interview", "rejected", "offer")
+_EDD_STATUS_PREFIXES = ("applied", "already applied")
+_NOT_REPORTABLE_SEGMENT = "|not reportable|"
+# Legacy EDD work-search contacts are applications whatever the outcome (ledger_import's
+# CONTACTS_SOURCE and NOT_REPORTABLE_PREFIX; importing them here would be a cycle).
+_LEGACY_CONTACTS_SOURCE = "contacts-import"
+_LEGACY_NOT_REPORTABLE = "not reportable"
 _FIND_KEYS = [
     "company",
     "title",
@@ -681,20 +622,8 @@ _FIND_KEYS = [
     "score_before",
     "score_after",
 ]
+_COMPANY_JOB_KEYS = ("job_key", "url", "title", "status", "status_date", "ever_applied")
 _COMPANY_JOBS_LIMIT = 20
-_COMPANY_JOB_ROW_SQL = (
-    "SELECT j.job_key, j.url, j.title, s.status, s.recorded_at, " + _EVER_APPLIED_SQL + " "
-    "FROM jobs j "
-    "LEFT JOIN status_events s ON s.id = ("
-    "SELECT e.id FROM status_events e WHERE e.job_key = j.job_key "
-    "ORDER BY e.recorded_at DESC, e.id DESC LIMIT 1) "
-)
-_COMPANY_JOBS_SQL = (
-    _COMPANY_JOB_ROW_SQL
-    + "WHERE norm_text(j.company) = norm_text(?) AND j.job_key IS NOT ? "
-    + f"ORDER BY j.first_seen DESC, j.job_key LIMIT {_COMPANY_JOBS_LIMIT}"
-)
-_COMPANY_JOB_BY_KEY_SQL = _COMPANY_JOB_ROW_SQL + "WHERE j.job_key = ?"
 
 
 def spreadsheet_safe(row: dict) -> dict:
@@ -713,8 +642,73 @@ def spreadsheet_safe(row: dict) -> dict:
     return out
 
 
+def _status_prefix(status_prefix: str | None) -> str | None:
+    """A status prefix with outer spaces trimmed, or None for no filter."""
+    return (status_prefix or "").strip() or None
+
+
+def _event_matches(status: str, recorded_at: str, prefix: str | None, since: str | None) -> bool:
+    """Unicode case-insensitive status prefix (wildcards literal) and `recorded_at >= since`."""
+    if prefix is not None and not norm_text(status).startswith(norm_text(prefix)):
+        return False
+    return since is None or recorded_at >= since
+
+
+def _newest_first(events: list[Row]) -> list[Row]:
+    return sorted(events, key=lambda event: (event.recorded_at, event.id), reverse=True)
+
+
+def _score_total(scores_text: str | None, stage: str) -> object:
+    """`scores.<stage>.total` from a run's stored JSON, or None when it is missing."""
+    if scores_text is None:
+        return None
+    try:
+        scores = json.loads(scores_text)
+    except ValueError as exc:
+        _log.warning(json.dumps({"event": "ledger_scores_unreadable", "error": str(exc)}))
+        return None
+    section = scores.get(stage) if isinstance(scores, dict) else None
+    return section.get("total") if isinstance(section, dict) else None
+
+
+def _latest_runs(conn: Connection, keys: list[str] | None = None) -> dict[str, Row]:
+    """The newest run of each job (finalized_at, then session_id)."""
+    query = select(
+        runs.c.job_key, runs.c.session_id, runs.c.finalized_at, runs.c.scores, runs.c.pdf_path
+    )
+    if keys is not None:
+        query = query.where(runs.c.job_key.in_(keys))
+    latest: dict[str, Row] = {}
+    for run in conn.execute(query):
+        best = latest.get(run.job_key)
+        if best is None or (run.finalized_at, run.session_id) > (
+            best.finalized_at,
+            best.session_id,
+        ):
+            latest[run.job_key] = run
+    return latest
+
+
+def _events_by_job(conn: Connection, keys: list[str] | None = None) -> dict[str, list[Row]]:
+    query = select(status_events)
+    if keys is not None:
+        query = query.where(status_events.c.job_key.in_(keys))
+    grouped: dict[str, list[Row]] = {}
+    for event in conn.execute(query):
+        grouped.setdefault(event.job_key, []).append(event)
+    return grouped
+
+
+def _proves_submission(event: Row) -> bool:
+    if norm_text(event.status).startswith(_SUBMISSION_PREFIXES):
+        return True
+    return event.source == _LEGACY_CONTACTS_SOURCE and not (event.note or "").casefold().startswith(
+        _LEGACY_NOT_REPORTABLE
+    )
+
+
 def export_rows(
-    conn: sqlite3.Connection, *, status_prefix: str | None = None, since: str | None = None
+    conn: Connection, *, status_prefix: str | None = None, since: str | None = None
 ) -> list[dict]:
     """One row per job: its latest status and its latest run's scores.
 
@@ -724,25 +718,96 @@ def export_rows(
     filter), so 'Applied' also matches 'Applied - confirmed'. since compares
     as text, so pass YYYY-MM-DD.
     """
-    params = {"status": _status_prefix(status_prefix), "since": since}
+    prefix = _status_prefix(status_prefix)
+    events = _events_by_job(conn)
+    latest_runs = _latest_runs(conn)
+    rows = []
+    for job in sorted(conn.execute(select(jobs)), key=lambda job: job.job_key):
+        job_events = events.get(job.job_key, [])
+        filtered = prefix or since
+        if filtered and not any(
+            _event_matches(e.status, e.recorded_at, prefix, since) for e in job_events
+        ):
+            continue
+        rows.append(
+            _job_export_row(job, _newest_first(job_events)[:1], latest_runs.get(job.job_key))
+        )
+    # Newest status first, jobs with no status last; the job_key order above breaks ties.
+    rows.sort(
+        key=lambda row: (row["Status date"] is not None, row["Status date"] or ""), reverse=True
+    )
+    return rows
+
+
+def _job_export_row(job: Row, latest: list[Row], run: Row | None) -> dict:
+    status = latest[0] if latest else None
+    return {
+        "Company": job.company,
+        "Title": job.title,
+        "URL": job.url,
+        "Salary range": job.salary_range,
+        "Status": status.status if status else None,
+        "Status date": status.recorded_at if status else None,
+        "Notes": status.note if status else None,
+        "Score before": _score_total(run.scores, "initial") if run else None,
+        "Score after": _score_total(run.scores, "final") if run else None,
+        "Resume PDF": run.pdf_path if run else None,
+    }
+
+
+def _is_edd_event(status: str, note: str | None) -> bool:
+    """A contact note, or an application or its confirmation, unless marked `Not reportable`.
+
+    The marker is an exact `|`-separated segment of the note, leading or in the middle.
+    """
+    folded_note, folded_status = norm_text(note), norm_text(status)
+    if _NOT_REPORTABLE_SEGMENT in f"|{folded_note.replace(' | ', '|')}|":
+        return False
+    return folded_note.startswith("contact method:") or folded_status.startswith(
+        _EDD_STATUS_PREFIXES
+    )
+
+
+def _event_rows(
+    conn: Connection, status_prefix: str | None, since: str | None, *, edd_only: bool
+) -> list[dict]:
+    prefix = _status_prefix(status_prefix)
+    query = select(status_events, jobs.c.company, jobs.c.title, jobs.c.url).join(
+        jobs, jobs.c.job_key == status_events.c.job_key
+    )
+    events = [
+        event
+        for event in conn.execute(query)
+        if _event_matches(event.status, event.recorded_at, prefix, since)
+        and (not edd_only or _is_edd_event(event.status, event.note))
+    ]
     return [
-        dict(zip(EXPORT_COLUMNS, row, strict=True)) for row in conn.execute(_EXPORT_SQL, params)
+        {
+            "Date": event.recorded_at,
+            "Company": event.company,
+            "Title": event.title,
+            "URL": event.url,
+            "Status": event.status,
+            "Notes": event.note,
+            "Source": event.source,
+        }
+        for event in _newest_first(events)
     ]
 
 
 def export_events(
-    conn: sqlite3.Connection, *, status_prefix: str | None = None, since: str | None = None
+    conn: Connection, *, status_prefix: str | None = None, since: str | None = None
 ) -> list[dict]:
     """One row per status event (EVENT_COLUMNS), newest first. For an EDD contact log.
 
     Unlike export_rows, status_prefix and since filter the event itself, so an 'Applied' event
     keeps its own date even after the job is 'Rejected'. Same matching rules as export_rows.
     """
-    return _event_rows(conn, _events_sql(), status_prefix, since)
+    return _event_rows(conn, status_prefix, since, edd_only=False)
 
 
 def export_contacts(
-    conn: sqlite3.Connection, *, status_prefix: str | None = None, since: str | None = None
+    conn: Connection, *, status_prefix: str | None = None, since: str | None = None
 ) -> list[dict]:
     """export_events limited to EDD-reportable events.
 
@@ -751,27 +816,90 @@ def export_contacts(
     'Not reportable' or 'Not reportable |' (legacy contacts the user marked non-reportable). Same
     columns and filters.
     """
-    return _event_rows(conn, _events_sql(_CONTACT_FILTER), status_prefix, since)
+    return _event_rows(conn, status_prefix, since, edd_only=True)
 
 
-def _event_rows(
-    conn: sqlite3.Connection, sql: str, status_prefix: str | None, since: str | None
-) -> list[dict]:
-    params = {"status": _status_prefix(status_prefix), "since": since}
-    return [dict(zip(EVENT_COLUMNS, row, strict=True)) for row in conn.execute(sql, params)]
+def recorded_pdf_path(conn: Connection, ref: str) -> str | None:
+    """The PDF path of the run named by `ref` (a session_id), or of the latest run of the job
+    named by `ref` (a job_key) that has one. Latest means (finalized_at, session_id)."""
+    candidates = conn.execute(
+        select(runs.c.session_id, runs.c.finalized_at, runs.c.pdf_path).where(
+            or_(runs.c.session_id == ref, runs.c.job_key == ref), runs.c.pdf_path.isnot(None)
+        )
+    ).all()
+    with_path = [run for run in candidates if run.pdf_path]
+    if not with_path:
+        return None
+    return max(with_path, key=lambda run: (run.finalized_at, run.session_id)).pdf_path
 
 
-def _status_prefix(status_prefix: str | None) -> str | None:
-    """A status prefix with outer spaces trimmed, or None for no filter."""
-    return (status_prefix or "").strip() or None
+def job_exists(conn: Connection, key: str) -> bool:
+    return conn.execute(select(1).where(jobs.c.job_key == key)).first() is not None
 
 
-def job_exists(conn: sqlite3.Connection, key: str) -> bool:
-    return conn.execute("SELECT 1 FROM jobs WHERE job_key = ?", (key,)).fetchone() is not None
+def count_jobs(conn: Connection) -> int:
+    return conn.execute(select(func.count()).select_from(jobs)).scalar_one()
 
 
-def _find_row(conn: sqlite3.Connection, where: tuple[str, str], params: tuple) -> tuple | None:
-    return conn.execute(_FIND_SQL.format(where=where[0], order=where[1]), params).fetchone()
+def job_fields(conn: Connection, key: str) -> JobFields | None:
+    row = conn.execute(select(jobs.c.url, jobs.c.salary_range).where(jobs.c.job_key == key)).first()
+    return JobFields(row.url, row.salary_range) if row else None
+
+
+def has_status_event(
+    conn: Connection,
+    *,
+    job_key: str,
+    status: str,
+    recorded_at: str,
+    source: str,
+    note: str | None,
+) -> bool:
+    """True when the job already holds this exact event (a NULL note equals an empty one)."""
+    query = select(1).where(
+        status_events.c.job_key == job_key,
+        status_events.c.status == status,
+        status_events.c.recorded_at == recorded_at,
+        status_events.c.source == source,
+        func.coalesce(status_events.c.note, "") == (note or ""),
+    )
+    return conn.execute(query).first() is not None
+
+
+def _find_row(conn: Connection, condition: Any, *, newest_job: bool) -> tuple | None:
+    """The `_FIND_KEYS` values for the first job matching `condition`, or None.
+
+    Among several jobs the newest first_seen wins (`newest_job`), then the latest status event.
+    """
+    candidates = conn.execute(
+        select(jobs.c.job_key, jobs.c.company, jobs.c.title, jobs.c.url, jobs.c.first_seen).where(
+            condition
+        )
+    ).all()
+    if not candidates:
+        return None
+    events = _events_by_job(conn, [job.job_key for job in candidates])
+
+    def rank(job: Row) -> tuple:
+        latest = _newest_first(events.get(job.job_key, []))[:1]
+        event_rank = (1, latest[0].recorded_at, latest[0].id) if latest else (0, "", 0)
+        return (job.first_seen if newest_job else "", *event_rank)
+
+    job = max(candidates, key=rank)
+    job_events = events.get(job.job_key, [])
+    latest = _newest_first(job_events)[:1]
+    run = _latest_runs(conn, [job.job_key]).get(job.job_key)
+    return (
+        job.company,
+        job.title,
+        job.url,
+        latest[0].status if latest else None,
+        any(_proves_submission(event) for event in job_events),
+        latest[0].recorded_at if latest else None,
+        job.job_key,
+        _score_total(run.scores, "initial") if run else None,
+        _score_total(run.scores, "final") if run else None,
+    )
 
 
 def _key_match_kind(row: tuple | None, title: str | None) -> str:
@@ -787,16 +915,33 @@ def _key_match_kind(row: tuple | None, title: str | None) -> str:
     return "key"
 
 
-def _company_job_entry(conn: sqlite3.Connection, job_key: str) -> dict | None:
-    row = conn.execute(_COMPANY_JOB_BY_KEY_SQL, (job_key,)).fetchone()
-    if row is None:
-        return None
-    keys = ("job_key", "url", "title", "status", "status_date", "ever_applied")
-    return {**dict(zip(keys, row, strict=True)), "ever_applied": bool(row[-1])}
+def _company_job_entries(conn: Connection, jobs_: list[Row]) -> list[dict]:
+    events = _events_by_job(conn, [job.job_key for job in jobs_])
+    entries = []
+    for job in jobs_:
+        job_events = events.get(job.job_key, [])
+        latest = _newest_first(job_events)[:1]
+        values = (
+            job.job_key,
+            job.url,
+            job.title,
+            latest[0].status if latest else None,
+            latest[0].recorded_at if latest else None,
+            any(_proves_submission(event) for event in job_events),
+        )
+        entries.append(dict(zip(_COMPANY_JOB_KEYS, values, strict=True)))
+    return entries
+
+
+def _company_job_entry(conn: Connection, job_key: str) -> dict | None:
+    row = conn.execute(
+        select(jobs.c.job_key, jobs.c.url, jobs.c.title).where(jobs.c.job_key == job_key)
+    ).first()
+    return _company_job_entries(conn, [row])[0] if row else None
 
 
 def _ambiguous_company_jobs(
-    conn: sqlite3.Connection, company: str | None, candidates: tuple[str, ...]
+    conn: Connection, company: str | None, candidates: tuple[str, ...]
 ) -> list[dict]:
     """Candidate details first, then other company jobs up to the shared limit."""
     prioritized: list[dict] = []
@@ -814,7 +959,7 @@ def _ambiguous_company_jobs(
 
 
 def _ambiguous_name_result(
-    conn: sqlite3.Connection, company: str | None, candidates: tuple[str, ...]
+    conn: Connection, company: str | None, candidates: tuple[str, ...]
 ) -> dict:
     result: dict[str, object | None] = dict(zip(_FIND_KEYS, (None,) * len(_FIND_KEYS), strict=True))
     result["ever_applied"] = False
@@ -828,9 +973,7 @@ def _ambiguous_name_result(
     }
 
 
-def find_job(
-    conn: sqlite3.Connection, *, url: str | None, company: str | None, title: str | None
-) -> dict:
+def find_job(conn: Connection, *, url: str | None, company: str | None, title: str | None) -> dict:
     """Is this posting already in the ledger, and what is its latest status? For dedupe.
 
     Looks up by URL (or company + title when there is no URL) first. A posting seen under a
@@ -849,7 +992,7 @@ def find_job(
     """
     cleaned = clean_url(url)
     derived = job_key(url, company, title)
-    row = _find_row(conn, _BY_KEY, (derived,))
+    row = _find_row(conn, jobs.c.job_key == derived, newest_job=False)
     # A pasted-key hit on a URL-less lookup can hide a same-name URL job; treat that as ambiguous.
     if row is not None and cleaned is None and company and title:
         match = job_key_by_name(conn, company, title)
@@ -857,14 +1000,14 @@ def find_job(
             return _ambiguous_name_result(conn, company, match.candidates)
     matched_by = _key_match_kind(row, title) if row else None
     if row is None and cleaned:
-        row = _find_row(conn, _BY_STORED_URL, (cleaned,))
+        row = _find_row(conn, jobs.c.url == cleaned, newest_job=True)
         matched_by = _key_match_kind(row, title) if row else None
     if row is None and company and title:
         match = job_key_by_name(conn, company, title)
         if len(match.candidates) > 1:
             return _ambiguous_name_result(conn, company, match.candidates)
         if match.job_key is not None:
-            row = _find_row(conn, _BY_KEY, (match.job_key,))
+            row = _find_row(conn, jobs.c.job_key == match.job_key, newest_job=False)
             matched_by = "company_title"
     values = row or (None,) * len(_FIND_KEYS)
     result: dict[str, object | None] = dict(zip(_FIND_KEYS, values, strict=True))
@@ -878,14 +1021,23 @@ def find_job(
 
 
 def _other_company_jobs(
-    conn: sqlite3.Connection, company: str | None, row: tuple | None, matched_by: str | None
+    conn: Connection, company: str | None, row: tuple | None, matched_by: str | None
 ) -> list[dict]:
     """The company's other jobs when the match is missing, weak, or a key match with no status."""
     if not company or (row and matched_by == "key" and row[_FIND_KEYS.index("status")]):
         return []
     found_key = row[_FIND_KEYS.index("job_key")] if row else None
-    keys = ("job_key", "url", "title", "status", "status_date", "ever_applied")
-    return [
-        {**dict(zip(keys, values, strict=True)), "ever_applied": bool(values[-1])}
-        for values in conn.execute(_COMPANY_JOBS_SQL, (company, found_key))
+    wanted = norm_text(company)
+    same_company = [
+        job
+        for job in conn.execute(
+            select(
+                jobs.c.job_key, jobs.c.url, jobs.c.title, jobs.c.company, jobs.c.first_seen
+            ).where(jobs.c.job_key.is_distinct_from(found_key))
+        )
+        if job.company is not None and norm_text(job.company) == wanted
     ]
+    # Code-point job_key order first, then newest first_seen first; the second sort is stable.
+    same_company.sort(key=lambda job: job.job_key)
+    same_company.sort(key=lambda job: job.first_seen, reverse=True)
+    return _company_job_entries(conn, same_company[:_COMPANY_JOBS_LIMIT])

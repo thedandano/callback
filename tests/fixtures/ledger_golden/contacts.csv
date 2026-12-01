@@ -1,0 +1,7 @@
+Date,Company,Title,URL,Status,Notes,Source
+2026-10-05,Zeta,Staff Engineer,,Applied - confirmed,'=HYPERLINK(1),mcp
+2026-10-03,Gamma,Dev,,Applied,Pasted posting,csv-import
+2026-10-01,Acme,"Engineer, Platform",https://jobs.acme.com/1,Applied,"Notes, with comma",csv-import
+2026-09-03,Epsilon,Dev,,Applied,Contact method: Email,contacts-import
+2026-09-02,Beta,Dev,https://beta.com/2,Emailed,Contact method: Email | a@b.com | Person: Pat | follow up,contacts-import
+2026-09-01,Acme,Engineer,https://acme.com/job/1,Applied,Contact method: Online,contacts-import

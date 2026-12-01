@@ -335,9 +335,9 @@ class TestM3ScoreDelta:
         session_id, graph, config, tmp_path = setup_m3_session_with_graph
         state = graph.get_state(config).values
         with closing(ledger.connect(paths.ledger_path())) as conn:
-            (scores,) = conn.execute(
+            (scores,) = conn.exec_driver_sql(
                 "SELECT scores FROM runs WHERE session_id = ?", (session_id,)
-            ).fetchone()
+            ).one()
         recorded = {"scores": json.loads(scores)}
 
         actual = {

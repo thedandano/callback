@@ -25,7 +25,7 @@ def _find_ledger_run(result: dict) -> dict | None:
     (minus its timestamp). None when the session has no row."""
     session_id = result["session_id"]
     with closing(ledger.connect(Path(result["data"]["ledger_path"]))) as conn:
-        row = conn.execute(
+        row = conn.exec_driver_sql(
             "SELECT j.url, r.jd_text, r.keywords, r.tailored_resume_text, r.pdf_path, "
             "r.render_page_count, r.render_warnings, r.scores, r.uncovered_skills, r.outcome "
             "FROM runs r JOIN jobs j ON j.job_key = r.job_key WHERE r.session_id = ?",

@@ -290,7 +290,7 @@ def test_finalize_records_one_run_even_when_retried(tmp_path):
     finalize(state)
     finalize(state)
     with closing(ledger.connect(paths.ledger_path())) as conn:
-        rows = conn.execute(
+        rows = conn.exec_driver_sql(
             "SELECT r.session_id, j.job_key, j.company, r.pdf_path, "
             "json_extract(r.scores, '$.final.total') "
             "FROM runs r JOIN jobs j ON j.job_key = r.job_key"

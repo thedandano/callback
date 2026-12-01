@@ -924,14 +924,15 @@ def _print_report(source: Path | str, report: ledger_import.ImportReport) -> Non
 def _run_ledger_imports(
     archives: list[Path], record_csv: Path | None, contacts_db: Path | None
 ) -> None:
-    with get_storage().ledger.connection() as conn:
-        if archives:
-            label = ", ".join(str(root) for root in archives)
-            _print_report(label, ledger_import.import_archives(conn, archives))
-        if record_csv:
-            _print_report(record_csv, ledger_import.import_record_csv(conn, record_csv))
-        if contacts_db:
-            _print_report(contacts_db, ledger_import.import_contact_ledger(conn, contacts_db))
+    store = get_storage().ledger
+    store.count_jobs()  # fail before any import work when the ledger cannot be opened
+    if archives:
+        label = ", ".join(str(root) for root in archives)
+        _print_report(label, ledger_import.import_archives(store, archives))
+    if record_csv:
+        _print_report(record_csv, ledger_import.import_record_csv(store, record_csv))
+    if contacts_db:
+        _print_report(contacts_db, ledger_import.import_contact_ledger(store, contacts_db))
 
 
 @ledger_app.command("import")
@@ -959,8 +960,7 @@ def pdf_pull_cmd(
 ) -> None:
     """Print where a run's PDF is, or copy it into --to."""
     try:
-        with get_storage().ledger.connection() as conn:
-            source = pdf_pull.recorded_pdf_path(conn, ref)
+        source = pdf_pull.recorded_pdf_path(get_storage().ledger, ref)
         typer.echo(str(pdf_pull.deliver_pdf(source, to)))
     except (pdf_pull.PdfNotFoundError, StorageError, OSError) as exc:
         typer.echo(f"error: {exc}", err=True)

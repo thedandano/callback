@@ -16,13 +16,14 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import sqlite3
 import sys
 from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from sqlalchemy.exc import SQLAlchemyError  # noqa: E402
 
 from callback.config import paths  # noqa: E402
 from callback.repositories import ledger
@@ -58,10 +59,10 @@ def _expected_keywords(board: str, source: dict) -> dict:
 def _ledger_keywords(session_id: str) -> dict | None:
     try:
         with closing(ledger.connect(paths.ledger_path())) as conn:
-            row = conn.execute(
+            row = conn.exec_driver_sql(
                 "SELECT keywords FROM runs WHERE session_id = ?", (session_id,)
             ).fetchone()
-    except (sqlite3.Error, OSError) as exc:
+    except (SQLAlchemyError, OSError) as exc:
         _log.warning(
             json.dumps({"event": "ledger_expected_keywords_lookup_failed", "error": str(exc)})
         )

@@ -1,3 +1,4 @@
+# ruff: noqa: F811  (fixtures imported from tests/fixtures_ledger_sql.py are redefined as arguments)
 """Contract suites for the storage ports.
 
 Each suite runs against every adapter listed in its fixture's `params`; a later milestone adds its
@@ -20,6 +21,7 @@ from callback.repositories.ports import BlobKeyError, StorageError
 from callback.repositories.resumes import ResumeNotFoundError
 from callback.repositories.storage import Storage, get_storage
 from callback.repositories.wiki import WikiPageIdError
+from tests.fixtures_ledger_sql import any_ledger, postgres_engine, postgres_ledger  # noqa: F401
 from tests.fixtures_migrate import MIGRATION_NOTICE
 
 
@@ -36,9 +38,14 @@ def profile(request):
     return request.param()
 
 
-@pytest.fixture(params=[SqliteLedger])
-def ledger(request):
-    return request.param()
+@pytest.fixture
+def ledger(any_ledger):
+    return any_ledger
+
+
+@pytest.fixture
+def sqlite_ledger():
+    return SqliteLedger()
 
 
 @pytest.fixture(params=[LocalBlobs])
@@ -198,14 +205,14 @@ def test_ledger_job_exists_and_export_modes(ledger):
     assert actual == expected
 
 
-def test_ledger_connection_translates_driver_errors(ledger, monkeypatch):
+def test_ledger_connection_translates_driver_errors(sqlite_ledger, monkeypatch):
     def locked():
         raise sqlite3.OperationalError("database is locked")
 
     monkeypatch.setattr("callback.repositories.ledger.connect", locked)
 
     with pytest.raises(StorageError, match="database is locked"):
-        ledger.job_exists("any")
+        sqlite_ledger.job_exists("any")
 
 
 # Blobs

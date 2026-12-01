@@ -18,7 +18,8 @@ from typing import NamedTuple
 from pydantic import BaseModel, ValidationError
 
 from callback.models.ledger import RunRecord
-from callback.repositories import ledger, ledger_keys
+from callback.repositories import ledger_keys
+from callback.repositories.ports import LedgerRepo
 
 logger = logging.getLogger(__name__)
 
@@ -197,7 +198,7 @@ def _newest_per_session(runs: list[_Archive]) -> list[_Archive]:
     return kept
 
 
-def import_archives(conn: sqlite3.Connection, roots: Path | list[Path]) -> ImportReport:
+def import_archives(store: LedgerRepo, roots: Path | list[Path]) -> ImportReport:
     """Import the newest run for every session across all archive roots."""
     archive_roots = [roots] if isinstance(roots, Path) else roots
     for archive_dir in archive_roots:
@@ -211,19 +212,19 @@ def import_archives(conn: sqlite3.Connection, roots: Path | list[Path]) -> Impor
         for candidate in _read_archives(archive_dir, report, qualify=qualify)
     ]
     for archive in _newest_per_session(candidates):
-        _import_archive(conn, archive, report)
+        _import_archive(store, archive, report)
     return report
 
 
-def _import_archive(conn: sqlite3.Connection, archive: _Archive, report: ImportReport) -> None:
+def _import_archive(store: LedgerRepo, archive: _Archive, report: ImportReport) -> None:
     run = archive.run.model_copy(update={"jd_url": ledger_keys.url_or_none(archive.run.jd_url)})
-    jobs_before = conn.execute("SELECT COUNT(*) FROM jobs").fetchone()[0]
+    jobs_before = store.count_jobs()
     relinked = _relink_pdf(archive._replace(run=run))
-    if not ledger.record_imported_run_if_absent(conn, relinked):
+    if not store.record_imported_run_if_absent(relinked):
         _info("ledger_import_run_exists", session_id=run.session_id, file=archive.label)
         report.skipped.append(archive.label)
         return
-    jobs_after = conn.execute("SELECT COUNT(*) FROM jobs").fetchone()[0]
+    jobs_after = store.count_jobs()
     report.jobs += jobs_after - jobs_before
     report.imported += 1
 
@@ -268,7 +269,7 @@ def _undated_reason(bad_url: str | None) -> str:
     return f"{reason}; URL descriptor {bad_url!r} not kept" if bad_url else reason
 
 
-def _import_row(conn: sqlite3.Connection, row: dict, label: str, report: ImportReport) -> None:
+def _import_row(store: LedgerRepo, row: dict, label: str, report: ImportReport) -> None:
     raw_url = _cell(row, "URL")
     url = ledger_keys.url_or_none(raw_url)
     company, title = _cell(row, "Company"), _cell(row, "Title")
@@ -281,7 +282,7 @@ def _import_row(conn: sqlite3.Connection, row: dict, label: str, report: ImportR
     salary = _cell(row, "Salary range")
     base_note = _note(row, bad_url)
     key = _import_job(
-        conn,
+        store,
         report,
         label,
         (url, company, title),
@@ -295,14 +296,13 @@ def _import_row(conn: sqlite3.Connection, row: dict, label: str, report: ImportR
     if key is None:
         _skip(report, label, "company and title match more than one job")
         return
-    note = _with_salary_note(conn, key, salary, base_note)
+    note = _with_salary_note(store, key, salary, base_note)
     if not status:
         return
     if not recorded_at:
         _skip(report, label, _undated_reason(bad_url))
         return
-    added = ledger.add_status(
-        conn,
+    added = store.add_status(
         job_key=key,
         status=status,
         recorded_at=recorded_at,
@@ -326,10 +326,10 @@ def _read_csv_rows(csv_path: Path) -> list[tuple[int, dict]]:
         raise ValueError(f"cannot read record CSV {csv_path}: {exc}") from exc
 
 
-def import_record_csv(conn: sqlite3.Connection, csv_path: Path) -> ImportReport:
+def import_record_csv(store: LedgerRepo, csv_path: Path) -> ImportReport:
     report = ImportReport()
     for line_no, row in _read_csv_rows(csv_path):
-        _import_row(conn, row, f"line {line_no}", report)
+        _import_row(store, row, f"line {line_no}", report)
     return report
 
 
@@ -412,7 +412,7 @@ def _contact_url(row: sqlite3.Row, extras: dict[str, str]) -> str | None:
 
 
 def _import_contact(
-    conn: sqlite3.Connection, row: sqlite3.Row, extras: dict[str, str], report: ImportReport
+    store: LedgerRepo, row: sqlite3.Row, extras: dict[str, str], report: ImportReport
 ) -> None:
     label = f"entry {row['id']}"
     date, outcome = _iso_date(_text(row["date"])), _text(row["outcome"])
@@ -427,7 +427,7 @@ def _import_contact(
     salary = extras.get(_SALARY_KEY)
     base_note = _contact_note(row, url, extras)
     key = _import_job(
-        conn,
+        store,
         report,
         label,
         (url, company, title),
@@ -441,9 +441,8 @@ def _import_contact(
     if key is None:
         _skip(report, label, "company and title match more than one job")
         return
-    note = _with_salary_note(conn, key, salary, base_note)
-    added = ledger.add_status(
-        conn,
+    note = _with_salary_note(store, key, salary, base_note)
+    added = store.add_status(
         job_key=key,
         status=outcome,
         recorded_at=date,
@@ -455,21 +454,21 @@ def _import_contact(
 
 
 def _with_salary_note(
-    conn: sqlite3.Connection, key: str, salary_range: str | None, note: str | None
+    store: LedgerRepo, key: str, salary_range: str | None, note: str | None
 ) -> str | None:
     """Add the row's salary range to its note when the job kept a different one.
 
     The job keeps the first range it stored, so a later source's different range would vanish.
     """
     cleaned = ledger_keys.clean_salary(salary_range)
-    stored = conn.execute("SELECT salary_range FROM jobs WHERE job_key = ?", (key,)).fetchone()
-    if not cleaned or not stored or not stored[0] or stored[0] == cleaned:
+    stored = store.job_fields(key)
+    if not cleaned or not stored or not stored.salary_range or stored.salary_range == cleaned:
         return note
     return " | ".join(p for p in (note, f"Salary range: {cleaned}") if p)
 
 
 def _import_job(
-    conn: sqlite3.Connection,
+    store: LedgerRepo,
     report: ImportReport,
     label: str,
     posting: tuple[str | None, str | None, str | None],
@@ -489,10 +488,10 @@ def _import_job(
     """
     url, company, title = posting
     if not url and company and title:
-        name_match = ledger.job_key_by_name(conn, company, title)
+        name_match = store.job_key_by_name(company, title)
         if len(name_match.candidates) > 1:
             holder = _unique_event_holder(
-                conn,
+                store,
                 name_match.candidates,
                 status,
                 recorded_at,
@@ -512,10 +511,10 @@ def _import_job(
         else:
             matched = name_match.job_key
         if matched:
-            _apply_name_match(conn, label, matched, url, salary_range, seen_at)
+            _apply_name_match(store, label, matched, url, salary_range, seen_at)
             return matched
         return _upsert_import_job(
-            conn,
+            store,
             report=report,
             url=url,
             company=company,
@@ -523,12 +522,12 @@ def _import_job(
             seen_at=seen_at,
             salary_range=salary_range,
         )
-    matched = _name_match(conn, url, company, title)
+    matched = _name_match(store, url, company, title)
     if matched:
-        _apply_name_match(conn, label, matched, url, salary_range, seen_at)
+        _apply_name_match(store, label, matched, url, salary_range, seen_at)
         return matched
     return _upsert_import_job(
-        conn,
+        store,
         report=report,
         url=url,
         company=company,
@@ -539,7 +538,7 @@ def _import_job(
 
 
 def _unique_event_holder(
-    conn: sqlite3.Connection,
+    store: LedgerRepo,
     candidates: tuple[str, ...],
     status: str | None,
     recorded_at: str | None,
@@ -552,18 +551,16 @@ def _unique_event_holder(
         return None
     holders = []
     for key in candidates:
-        note = _with_salary_note(conn, key, salary_range, base_note)
-        if conn.execute(
-            "SELECT 1 FROM status_events WHERE job_key = ? AND status = ?"
-            " AND recorded_at = ? AND source = ? AND ifnull(note, '') = ifnull(?, '')",
-            (key, status, recorded_at, source, note),
-        ).fetchone():
+        note = _with_salary_note(store, key, salary_range, base_note)
+        if store.has_status_event(
+            job_key=key, status=status, recorded_at=recorded_at, source=source, note=note
+        ):
             holders.append(key)
     return holders[0] if len(holders) == 1 else None
 
 
 def _apply_name_match(
-    conn: sqlite3.Connection,
+    store: LedgerRepo,
     label: str,
     matched: str,
     url: str | None,
@@ -571,64 +568,37 @@ def _apply_name_match(
     seen_at: str,
 ) -> None:
     """Fill empty metadata on a matched job and pull first_seen earlier when this row is older."""
-    seen = ledger_keys.canonical_timestamp(seen_at)
-    with conn:
-        conn.execute(
-            "UPDATE jobs SET salary_range = COALESCE(NULLIF(salary_range, ''), ?),"
-            " url = COALESCE(NULLIF(url, ''), ?),"
-            " first_seen = CASE"
-            " WHEN ? = '' THEN first_seen"
-            " WHEN first_seen = '' THEN ?"
-            " WHEN julianday(?) IS NULL OR julianday(first_seen) IS NULL"
-            " THEN MIN(first_seen, ?)"
-            " WHEN julianday(?) < julianday(first_seen) THEN ?"
-            " ELSE first_seen END"
-            " WHERE job_key = ?",
-            (
-                ledger_keys.clean_salary(salary_range),
-                ledger_keys.normalize_url(url) if url else None,
-                seen,
-                seen,
-                seen,
-                seen,
-                seen,
-                seen,
-                matched,
-            ),
-        )
+    store.fill_job(matched, url=url, salary_range=salary_range, seen_at=seen_at)
     _warn("ledger_import_name_match", label=label, job_key=matched)
 
 
 def _name_match(
-    conn: sqlite3.Connection, url: str | None, company: str | None, title: str | None
+    store: LedgerRepo, url: str | None, company: str | None, title: str | None
 ) -> str | None:
     """The one same-name job a row joins: any job for a URL-less row, else a URL-less job
     or one already promoted to the row's URL when no job exists yet for that URL."""
     if url:
-        if _job_exists(conn, ledger_keys.job_key(url, None, None)):
+        if store.job_exists(ledger_keys.job_key(url, None, None)):
             return None
         normalized_url = ledger_keys.normalize_url(url)
         # Look up a promoted pasted: job by stored URL before requiring company/title.
-        by_url = conn.execute(
-            "SELECT job_key FROM jobs WHERE url = ? ORDER BY first_seen DESC LIMIT 1",
-            (normalized_url,),
-        ).fetchone()
+        by_url = store.job_key_for_stored_url(normalized_url)
         if by_url:
-            return by_url[0]
+            return by_url
         if not (company and title):
             return None
-        matched = ledger.job_key_by_name(conn, company, title).job_key
+        matched = store.job_key_by_name(company, title).job_key
         if matched is None:
             return None
-        row = conn.execute("SELECT url FROM jobs WHERE job_key = ?", (matched,)).fetchone()
-        return matched if row and not row[0] else None
+        fields = store.job_fields(matched)
+        return matched if fields and not fields.url else None
     if not (company and title):
         return None
-    return ledger.job_key_by_name(conn, company, title).job_key
+    return store.job_key_by_name(company, title).job_key
 
 
 def _upsert_import_job(
-    conn: sqlite3.Connection,
+    store: LedgerRepo,
     *,
     report: ImportReport,
     url: str | None,
@@ -638,9 +608,8 @@ def _upsert_import_job(
     salary_range: str | None = None,
 ) -> str:
     key = ledger_keys.job_key(url, company, title)
-    existed = _job_exists(conn, key)
-    ledger.upsert_job(
-        conn,
+    existed = store.job_exists(key)
+    store.upsert_job(
         url=url,
         company=company,
         title=title,
@@ -651,12 +620,7 @@ def _upsert_import_job(
     return key
 
 
-def _job_exists(conn: sqlite3.Connection, key: str) -> bool:
-    row = conn.execute("SELECT 1 FROM jobs WHERE job_key = ?", (key,)).fetchone()
-    return row is not None
-
-
-def import_contact_ledger(conn: sqlite3.Connection, db_path: Path) -> ImportReport:
+def import_contact_ledger(store: LedgerRepo, db_path: Path) -> ImportReport:
     report = ImportReport()
     rows, metadata = _read_contact_rows(db_path)
     column_names = rows[0].keys() if rows else ()
@@ -667,5 +631,5 @@ def import_contact_ledger(conn: sqlite3.Connection, db_path: Path) -> ImportRepo
             action="every contact is treated as reportable",
         )
     for row in rows:
-        _import_contact(conn, row, metadata.get(row["id"], {}), report)
+        _import_contact(store, row, metadata.get(row["id"], {}), report)
     return report

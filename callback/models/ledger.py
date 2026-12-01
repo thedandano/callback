@@ -46,6 +46,13 @@ class JobNameMatch(NamedTuple):
     candidates: tuple[str, ...]
 
 
+class JobFields(NamedTuple):
+    """The stored fields of one job that importers compare against."""
+
+    url: str | None
+    salary_range: str | None
+
+
 class StatusUpdate(BaseModel):
     """One status to record. Name the job by job_key, or by url / company + title."""
 
