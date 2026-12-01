@@ -13,7 +13,8 @@ from callback.models.envelope import Notice
 from callback.repositories import migrate
 from callback.repositories.adapters.blob_local import LocalBlobs
 from callback.repositories.adapters.ledger_sqlite import SqliteLedger
-from callback.repositories.adapters.legacy_files import LegacyFileProfile
+from callback.repositories.adapters.legacy_files import LegacyFileProfile, refuse_if_migrated
+from callback.repositories.adapters.sql import SqliteProfile
 from callback.repositories.ports import BlobStore, LedgerRepo, ProfileRepo
 
 
@@ -24,11 +25,20 @@ class Storage:
     blobs: BlobStore
 
     def notices(self) -> list[Notice]:
-        """Notices for the host to relay to the user."""
+        """Notices for the host to relay to the user.
+
+        Raises `StorageMigratedRestart` when this process still holds the file adapter after
+        `callback migrate` moved the profile into the database (review B4).
+        """
+        if isinstance(self.profile, LegacyFileProfile):
+            refuse_if_migrated()
         return notices()
 
 
 def build_profile() -> ProfileRepo:
+    """The database profile once `profile_migrated_at` is set, else the legacy files."""
+    if migrate.profile_migrated_at() is not None:
+        return SqliteProfile(build_blobs())
     return LegacyFileProfile()
 
 

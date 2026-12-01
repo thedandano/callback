@@ -1,11 +1,13 @@
-"""Explicit storage migration: detect, plan, back up, stamp, verify, report.
+"""Explicit storage migration: detect, plan, back up, upgrade, copy, verify, retire, report.
 
 Shared by `callback migrate` and the `migrate_storage` MCP tool. Nothing here runs on a tool
 call: only the user (CLI) or the host agent after the user confirmed (tool) starts a migration.
 Detection opens its own read-only connection, so a dry run writes nothing.
 
-This release only stamps the schema (Alembic revision 0001). Copying profile data into the
-database arrives with the next schema revision.
+Order: back up, move legacy stories onto pages, upgrade the schema to head, copy the profile
+files into the database (verified by count and SHA-256, then stamped, in one transaction), and
+retire the files by renaming them. Once `profile_migrated_at` is set the files are never
+copied again: only a leftover retire step is planned.
 """
 
 from __future__ import annotations
@@ -29,7 +31,11 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from callback.config import paths
 from callback.config.logging import log
+from callback.repositories import profile_copy, resumes, story_migration
+from callback.repositories.adapters.blob_local import LocalBlobs
+from callback.repositories.ledger_schema import sqlite_engine
 from callback.repositories.ports import StorageSchemaNewer, StorageUnavailable
+from callback.repositories.profile_copy import MigrationDataError
 
 BASELINE_REVISION = "0001"
 CONFIRM_TOKEN_TTL_S = 600
@@ -41,8 +47,13 @@ _LEGACY_PROFILE_NAMES = (
     "preferences.json",
     "inputs",
 )
-_STAMP_ONLY_NOTE = (
-    "This release only stamps the database schema. Your profile files were not copied or changed."
+_PLAN_NOTE = (
+    "Your profile files are copied into the database and checked (count and SHA-256), then "
+    "renamed to <name>.migrated-<time>. A backup is written first; resumes stay in inputs/."
+)
+_UNDO = (
+    "Restore the backup tarball over the data folder and delete the *.migrated-* items "
+    "(or rename them back) to undo."
 )
 
 
@@ -66,10 +77,16 @@ class Detection:
     head_revision: str
     profile_migrated_at: str | None
     legacy_files: tuple[tuple[str, int], ...]  # (path relative to data_dir, size in bytes)
+    retirable: tuple[str, ...] = ()  # legacy profile items still waiting to be renamed
 
     @property
     def pending(self) -> bool:
-        return self.schema_revision != self.head_revision
+        """True while the schema is behind, the profile is not copied, or a retire is left."""
+        return (
+            self.schema_revision != self.head_revision
+            or self.profile_migrated_at is None
+            or bool(self.retirable)
+        )
 
 
 @dataclass(frozen=True)
@@ -89,6 +106,7 @@ class Plan:
                 d.head_revision,
                 d.profile_migrated_at,
                 d.legacy_files,
+                d.retirable,
                 self.actions,
             ]
         )
@@ -105,7 +123,7 @@ class Plan:
             "actions": list(self.actions),
             "backup_dir": str(backups_dir()),
             "plan_hash": self.plan_hash,
-            "note": _STAMP_ONLY_NOTE,
+            "note": _PLAN_NOTE,
         }
 
 
@@ -116,6 +134,9 @@ class Report:
     schema_revision: str | None
     actions: tuple[str, ...]
     backed_up_files: int
+    copied: dict[str, int] | None = None
+    stories_moved: int = 0
+    retired: tuple[str, ...] = ()
 
     def to_dict(self) -> dict:
         return {
@@ -124,12 +145,11 @@ class Report:
             "schema_revision": self.schema_revision,
             "actions": list(self.actions),
             "backed_up_files": self.backed_up_files,
-            "undo": (
-                "Restore the tarball over the data folder to undo. Nothing else was changed."
-                if self.changed
-                else None
-            ),
-            "note": _STAMP_ONLY_NOTE,
+            "copied": self.copied or {},
+            "stories_moved": self.stories_moved,
+            "retired": list(self.retired),
+            "undo": _UNDO if self.changed else None,
+            "note": _PLAN_NOTE,
         }
 
 
@@ -236,23 +256,49 @@ def detect() -> Detection:
         head_revision=head_revision(),
         profile_migrated_at=migrated_at,
         legacy_files=_legacy_files(),
+        retirable=tuple(p.name for p in profile_copy.retirable_paths()),
     )
+
+
+def profile_migrated_at() -> str | None:
+    """The `profile_migrated_at` stamp, or None. Reads read-only; raises `StorageUnavailable`."""
+    ledger = paths.ledger_path()
+    return _read_stamps(ledger)[2] if ledger.is_file() else None
+
+
+def profile_is_migrated() -> bool:
+    """True once the profile lives in the database or its legacy files were retired."""
+    return profile_copy.migrated_marker_present() or profile_migrated_at() is not None
+
+
+def _schema_action(detection: Detection) -> str:
+    if detection.schema_revision is not None:
+        return f"upgrade schema {detection.schema_revision} to {detection.head_revision}"
+    if detection.tables_present:
+        return (
+            f"stamp schema revision {BASELINE_REVISION} on the existing ledger, "
+            f"then upgrade it to {detection.head_revision}"
+        )
+    return f"create the schema up to revision {detection.head_revision}"
+
+
+def _plan_actions(detection: Detection) -> tuple[str, ...]:
+    actions = []
+    if detection.schema_revision != detection.head_revision:
+        actions.append(_schema_action(detection))
+    if detection.profile_migrated_at is None:
+        count = len([name for name, _ in detection.legacy_files if not name.startswith("inputs/")])
+        actions.append("move any stories still in accomplishments.json onto wiki pages")
+        actions.append(f"copy {count} profile file(s) and the resume list into the database")
+        actions.append("check the copy (count and SHA-256), then record profile_migrated_at")
+    if detection.retirable:
+        actions.append(f"rename {', '.join(detection.retirable)} to <name>.migrated-<time>")
+    return tuple(actions)
 
 
 def make_plan() -> Plan:
     detection = detect()
-    if not detection.pending:
-        return Plan(detection, ())
-    if detection.schema_revision is None:
-        first = (
-            f"stamp schema revision {BASELINE_REVISION} on the existing ledger"
-            if detection.tables_present
-            else f"create the baseline schema {BASELINE_REVISION}"
-        )
-        return Plan(detection, (first,))
-    return Plan(
-        detection, (f"upgrade schema {detection.schema_revision} to {detection.head_revision}",)
-    )
+    return Plan(detection, _plan_actions(detection) if detection.pending else ())
 
 
 def _backup_names(plan: Plan) -> list[str]:
@@ -315,21 +361,54 @@ def _apply_schema(detection: Detection) -> None:
         raise StorageUnavailable(f"schema change on {paths.ledger_path()} failed: {exc}") from exc
 
 
-def run_migration(plan: Plan, now: datetime | None = None) -> Report:
-    """Back up, stamp or upgrade the schema, verify, and report. Aborts before any change."""
-    if not plan.actions:
-        return Report(False, None, plan.detection.schema_revision, (), 0)
-    log("INFO", {"event": "migrate_plan", "plan_hash": plan.plan_hash, "actions": plan.actions})
-    backup = write_backup(plan, now)
-    log("INFO", {"event": "migrate_backup", "path": str(backup) if backup else None})
-    log("INFO", {"event": "migrate_apply", "actions": plan.actions})
-    _apply_schema(plan.detection)
+def _move_legacy_stories() -> int:
+    """Step of D3: move stories still in accomplishments.json onto pages (needs a resume)."""
+    labels = resumes.list_resumes()
+    try:
+        return story_migration.migrate_legacy_stories(labels[0]) if labels else 0
+    except json.JSONDecodeError as exc:
+        raise MigrationDataError(f"accomplishments.json is not valid JSON: {exc}") from exc
+
+
+def _upgrade_schema(detection: Detection, backup: Path | None) -> Detection:
+    log("INFO", {"event": "migrate_apply", "actions": _plan_actions(detection)})
+    _apply_schema(detection)
     after = detect()
-    if after.pending:
+    if after.schema_revision != after.head_revision:
         raise StorageUnavailable(
             f"migration did not reach {after.head_revision}; the schema is at "
             f"{after.schema_revision}. Restore {backup} if anything looks wrong."
         )
+    return after
+
+
+def _copy_profile(source: profile_copy.LegacyProfile, stamped_at: str) -> dict[str, int]:
+    engine = sqlite_engine(paths.ledger_path())
+    try:
+        profile_copy.copy_and_verify(engine, source, LocalBlobs(), stamped_at)
+    finally:
+        engine.dispose()
+    return source.counts()
+
+
+def run_migration(plan: Plan, now: datetime | None = None) -> Report:
+    """Back up, move stories, upgrade, copy and verify, retire the files, and report.
+
+    Aborts before any change when the backup fails or a legacy file cannot be read faithfully.
+    A mismatch in the copy rolls the data back and sets no stamp, so the run can be repeated.
+    """
+    if not plan.actions:
+        return Report(False, None, plan.detection.schema_revision, (), 0)
+    moment = now or datetime.now(UTC)
+    log("INFO", {"event": "migrate_plan", "plan_hash": plan.plan_hash, "actions": plan.actions})
+    backup = write_backup(plan, moment)
+    log("INFO", {"event": "migrate_backup", "path": str(backup) if backup else None})
+    copying = plan.detection.profile_migrated_at is None
+    stories = _move_legacy_stories() if copying else 0
+    source = profile_copy.read_legacy_profile() if copying else None
+    after = _upgrade_schema(plan.detection, backup)
+    copied = _copy_profile(source, moment.isoformat()) if source else None
+    retired = profile_copy.retire_legacy_files(moment.strftime("%Y%m%dT%H%M%SZ"))
     log("INFO", {"event": "migrate_done", "schema_revision": after.schema_revision})
     return Report(
         True,
@@ -337,6 +416,9 @@ def run_migration(plan: Plan, now: datetime | None = None) -> Report:
         after.schema_revision,
         plan.actions,
         len(_backup_names(plan)),
+        copied,
+        stories,
+        retired,
     )
 
 

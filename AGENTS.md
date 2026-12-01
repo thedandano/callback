@@ -281,14 +281,15 @@ handoff metadata.
 | `create_story` | profile | Persists a behavioral story and returns orphaned skills; recompiles the profile in the same call. |
 | `check_update` | utility | Returns current version, latest release tag, and update status. |
 | `set_search_preferences` / `get_search_preferences` | utility | Save / read the user's job-search preferences. |
-| `find_job` | ledger | Returns whether a posting is already in the ledger, its stored `url`, latest status, `ever_applied`, and latest `score_before` / `score_after` totals (dedupe); returns its `job_key`; falls back to company + title when the URL misses; when not found, the match is weak, or a key match has no status event (a run-only job), lists that company's other jobs (`company_jobs`, up to 20) for similar-title dedupe (weaker match, see `matched_by`; a URL match with a different or missing stored title reports `key_title_mismatch`). A `url` without http(s):// is ignored. |
+| `find_job` | ledger | Returns whether a posting is already in the ledger, its stored `url`, latest status, `ever_applied`, and latest `score_before` / `score_after` totals and `pdf_key` (null when unknown) (dedupe); returns its `job_key`; falls back to company + title when the URL misses; when not found, the match is weak, or a key match has no status event (a run-only job), lists that company's other jobs (`company_jobs`, up to 20) for similar-title dedupe (weaker match, see `matched_by`; a URL match with a different or missing stored title reports `key_title_mismatch`). A `url` without http(s):// is ignored. |
 | `record_status` | ledger | Adds a status event to a job (by URL, company + title, or the `job_key` from `find_job`); creates the job if new; never overwrites history. A `url` without http(s):// (e.g. a recruiter thread) goes into the note and the job is keyed by company + title. |
 | `export_ledger` | ledger | Writes the ledger as CSV to an absolute `.csv` path: `mode="jobs"` (default) is one row per job (latest status and scores); `mode="events"` is one row per status event with its own date; `mode="contacts"` is those events kept to EDD-reportable ones (notes starting `Contact method:`, statuses starting `Applied` or `Already applied`) - use for EDD. |
-| `migrate_storage` | utility | Explicit storage migration (`action="legacy_to_db"`). `dry_run=true` (default) writes nothing and returns the plan plus a one-time `confirm_token` (10 min, tied to the plan hash). `dry_run=false` needs that token, else `migration_confirm_required`; when the host supports elicitation it also asks the user (a no cancels), otherwise the instructed confirm applies. Backs up to `<data>/backups/pre-migrate-<UTC>.tar.gz`, then stamps Alembic `0001`. This release only stamps the schema; it copies no profile data. Shares `repositories/migrate.py` with `callback migrate [--dry-run] [--yes]`. |
+| `migrate_storage` | utility | Explicit storage migration (`action="legacy_to_db"`). `dry_run=true` (default) writes nothing and returns the plan plus a one-time `confirm_token` (10 min, tied to the plan hash). `dry_run=false` needs that token, else `migration_confirm_required`; when the host supports elicitation it also asks the user (a no cancels), otherwise the instructed confirm applies. Backs up to `<data>/backups/pre-migrate-<UTC>.tar.gz`, moves legacy stories onto pages, upgrades Alembic to head (`0002`: `profile_page`, `profile_doc`, `resume`, `storage_meta`, `runs.pdf_key`), copies the profile files into the database in one transaction (verified by count and SHA-256, then `profile_migrated_at` is stamped), and renames the old files to `<name>.migrated-<time>` (`inputs/` stays). A mismatch rolls the data back. Restart callback afterwards. Shares `repositories/migrate.py` with `callback migrate [--dry-run] [--yes]`. |
 
 All tools return JSON envelopes via `ok` / `err` (`models/envelope.py`):
 - Success: `{"session_id", "status": "ok", "next_action"?, "data"?, "workflow"?, "notices"?}`. `notices` (`code`, `message`, `user_action`, `severity`) is added by `tools/storage_notices.py` around every tool and left out when empty. `storage_migration_available` means `callback migrate` has not run yet; the stamp is re-read on every call, so the notice goes away as soon as a migration finishes, even in a running server.
 - A database stamped by a newer callback refuses every storage tool with `storage_schema_newer` (not retriable); `check_update` is exempt.
+- A server that started before `callback migrate` moved the profile refuses every storage tool with `storage_migrated_restart` (not retriable): restart the MCP host. The file adapter also refuses reads and writes, so it never recreates `profile-wiki/`.
 - Error: `{"status": "error", "error": {"stage", "code", "message", "retriable"}, "session_id"?}`
 
 ### Agent MCP Playbook
@@ -344,7 +345,7 @@ Interrupts: after `onboard`; before `create_story`. `compile_profile` and `creat
 `compiled_profile.json` — once the one-time migration has run it never touches a story file, so hand edits to a
 story's body survive `compile_profile`. `accomplishments.json` holds only
 `onboard_text`; migration of any legacy stories out of the JSON and onto pages
-runs automatically at the start of the first `onboard` or `compile_profile`.
+runs at the start of `onboard`, `compile_profile`, `create_story` and `parse_initial` only while the profile is still in files; `callback migrate` does it once, with a backup, and the database profile never runs it.
 
 Checkpointer DB: `<temp folder>/callback-<uid>/profile-sessions.db` (`paths.profile_db_path()`; the temp folder is `tempfile.gettempdir()`). Sessions idle more than 24 h are deleted when the DB is opened.
 State schema: `ProfileState` in `models/state.py`.
@@ -355,7 +356,9 @@ Two migrations run without being asked and only log. Both predate the explicit `
 and are unchanged by it:
 
 - `story_migration.migrate_legacy_stories` runs inside `parse_initial`, `onboard`, `compile_profile`
-  and `create_story`. It moves legacy `created_stories` out of `accomplishments.json` onto pages.
+  and `create_story` while the profile is still in files (through `ProfileRepo.migrate_legacy_stories`;
+  the database profile does nothing). `callback migrate` runs it explicitly. It moves legacy
+  `created_stories` out of `accomplishments.json` onto pages.
 - `session_store._migrate_legacy` moves session databases from old folders into the current one on
   the same machine. Those databases can hold resume text, but nothing leaves the machine.
 

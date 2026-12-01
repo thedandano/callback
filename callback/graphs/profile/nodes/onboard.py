@@ -6,7 +6,6 @@ import callback.services.extractor as extractor
 from callback.config.observability import trace_node
 from callback.graphs.node_log import log_enter
 from callback.models.state import ProfileState
-from callback.repositories import story_migration
 from callback.repositories.storage import get_storage
 
 logger = logging.getLogger("callback.profile_nodes")
@@ -33,7 +32,7 @@ def onboard(state: ProfileState) -> dict:
     intake = state.intake or {}
     _persist_onboard_text(intake)
     profile.write_page(label, "sections.json", section_map.model_dump_json())
-    story_migration.migrate_legacy_stories(label)
+    profile.migrate_legacy_stories(label)
 
     story_list, _ = profile.list_stories(label)
     return {

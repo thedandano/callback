@@ -12,7 +12,11 @@ from typing import Any
 
 from callback.config.logging import log
 from callback.models.envelope import Notice, err
-from callback.repositories.ports import StorageSchemaNewer, StorageUnavailable
+from callback.repositories.ports import (
+    StorageMigratedRestart,
+    StorageSchemaNewer,
+    StorageUnavailable,
+)
 from callback.repositories.storage import get_storage
 
 
@@ -26,12 +30,25 @@ def _schema_newer_error(exc: StorageSchemaNewer) -> dict:
     )
 
 
+def _migrated_restart_error(exc: StorageMigratedRestart) -> dict:
+    return err(
+        stage="storage",
+        code="storage_migrated_restart",
+        message=str(exc),
+        retriable=False,
+        host_action="Tell the user to restart callback (restart the MCP host), then retry.",
+    )
+
+
 def _check() -> tuple[list[Notice], dict | None]:
-    """Return (notices, refusal). A refusal means the database is newer than this callback."""
+    """Return (notices, refusal). A refusal means this process is stale: the database is newer
+    than this callback, or the profile moved into the database after the server started."""
     try:
         return get_storage().notices(), None
     except StorageSchemaNewer as exc:
         return [], _schema_newer_error(exc)
+    except StorageMigratedRestart as exc:
+        return [], _migrated_restart_error(exc)
     except (StorageUnavailable, OSError, RuntimeError) as exc:
         # RuntimeError: `Path.home()` fails without a home directory.
         # The tool reports its own storage error; a notice check must not hide the real reply.

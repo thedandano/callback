@@ -24,6 +24,15 @@ from callback.repositories.wiki import WikiPageIdError
 from tests.fixtures_blobs_s3 import BLOB_BACKENDS, s3_blobs  # noqa: F401
 from tests.fixtures_ledger_sql import any_ledger, postgres_engine, postgres_ledger  # noqa: F401
 from tests.fixtures_migrate import MIGRATION_NOTICE
+from tests.fixtures_profile_sql import (  # noqa: F401
+    any_profile,
+    migrated_db,
+    pdf_ledger,
+    postgres_pdf_ledger,
+    postgres_profile,
+    sqlite_pdf_ledger,
+    sqlite_profile,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -34,9 +43,9 @@ def local_folders(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "apps_dir", lambda: tmp_path / "data" / "applications")
 
 
-@pytest.fixture(params=[LegacyFileProfile])
-def profile(request):
-    return request.param()
+@pytest.fixture
+def profile(any_profile):
+    return any_profile
 
 
 @pytest.fixture
