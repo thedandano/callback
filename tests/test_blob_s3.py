@@ -128,11 +128,32 @@ def test_local_path_redownloads_when_remote_size_differs(blobs, stub, monkeypatc
         assert path.read_bytes() == b"newer"
 
 
-def test_local_path_of_a_missing_blob_yields_a_missing_path(blobs, stub):
+def test_local_path_of_a_gone_blob_raises_and_drops_the_cache_entry(blobs, stub):
+    cached = blobs.write_target(KEY)
+    cached.write_bytes(b"stale")
     _not_found(stub)
 
-    with blobs.local_path(KEY) as path:
-        assert (path, path.exists()) == (paths.blob_cache_dir() / KEY, False)
+    with pytest.raises(BlobKeyError) as caught, blobs.local_path(KEY):
+        pass
+
+    assert (str(caught.value), cached.exists()) == (f"blob not found: {KEY!r}", False)
+
+
+def test_forbidden_head_says_access_denied_or_missing(blobs, stub):
+    stub.add_client_error(
+        "head_object",
+        service_error_code="403",
+        http_status_code=403,
+        expected_params=_head_params(),
+    )
+
+    with pytest.raises(StorageError) as caught, blobs.local_path(KEY):
+        pass
+
+    assert str(caught.value) == (
+        f"blob head failed for {KEY!r}: access denied, "
+        "or the key is missing (the bucket policy hides which)"
+    )
 
 
 def test_exists_list_and_delete(blobs, stub):

@@ -31,6 +31,7 @@ logger = logging.getLogger(__name__)
 _CACHE_MAX_AGE_S = 24 * 60 * 60
 _NOT_FOUND_CODES = {"404", "NoSuchKey", "NotFound"}
 _UNAVAILABLE_STATUS_MIN = 500
+_FORBIDDEN = 403
 _PLAIN_HTTP_HOSTS = {"localhost", "127.0.0.1"}
 
 
@@ -81,13 +82,14 @@ class S3Blobs:
     def local_path(self, key: str) -> Iterator[Path]:
         object_key, cached = self._validated(key)
         remote_size = self._remote_size(key, object_key)
+        if remote_size is None:
+            cached.unlink(missing_ok=True)  # never serve a copy of an object that is gone
+            raise BlobKeyError(f"blob not found: {key!r}")
         # shortcut: size-only freshness check, a same-size remote change is missed until the
         # cache purge; upgrade to an ETag compare if resumes get replaced in place.
-        if remote_size is not None and (
-            not cached.is_file() or cached.stat().st_size != remote_size
-        ):
+        if not cached.is_file() or cached.stat().st_size != remote_size:
             self._download(key, object_key, cached)
-        yield cached  # a missing blob yields a missing path, like LocalBlobs
+        yield cached
 
     def write_target(self, key: str) -> Path:
         _, cached = self._validated(key)
@@ -177,6 +179,11 @@ def _translate(operation: str, key: str) -> Iterator[None]:
         if operation == "head" and code in _NOT_FOUND_CODES:
             raise _NotFoundError(key) from exc
         message = f"blob {operation} failed for {key!r}: {code or 'unknown error'}"
+        if status == _FORBIDDEN and operation in ("head", "download"):
+            message = (
+                f"blob {operation} failed for {key!r}: access denied, "
+                "or the key is missing (the bucket policy hides which)"
+            )
         logger.warning("%s (http %s)", message, status)
         if status >= _UNAVAILABLE_STATUS_MIN:
             raise StorageUnavailable(message) from exc
