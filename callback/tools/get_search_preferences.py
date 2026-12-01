@@ -4,7 +4,7 @@ import uuid
 
 from callback.config.logging import log
 from callback.models.envelope import ok
-from callback.repositories.preferences import PreferencesStore
+from callback.repositories.storage import get_storage
 
 
 def get_search_preferences() -> dict:
@@ -17,7 +17,7 @@ def get_search_preferences() -> dict:
     session_id = str(uuid.uuid4())
     log("INFO", {"tool": "get_search_preferences", "session_id": session_id})
 
-    prefs = PreferencesStore().load()
+    prefs = get_storage().profile.load_preferences()
     if prefs is None:
         return ok(session_id, "set_search_preferences", None)
     return ok(session_id, None, {"preferences": prefs.model_dump()})

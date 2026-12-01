@@ -6,7 +6,8 @@ from callback.config.observability import (
 )
 from callback.graphs.apply import api as apply_api
 from callback.models.envelope import err, ok
-from callback.repositories.wiki import WikiPageIdError, WikiStore
+from callback.repositories.storage import get_storage
+from callback.repositories.wiki import WikiPageIdError
 from callback.tools.errors import graph_or_err
 from callback.tools.workflow import workflow
 
@@ -57,7 +58,7 @@ def _get_wiki_pages_impl(session_id: str, page_ids: list[str]) -> dict:
         )
 
     try:
-        pages = WikiStore().read_pages(resume_label, page_ids)
+        pages = get_storage().profile.read_pages(resume_label, page_ids)
     except WikiPageIdError as exc:
         log(
             "WARNING",

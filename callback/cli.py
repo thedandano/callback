@@ -8,13 +8,12 @@ import json
 import os
 import re
 import shutil
-import sqlite3
 import subprocess
 import sys
 import time
 import tomllib
 from collections.abc import Mapping, Sequence
-from contextlib import closing, contextmanager
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -30,8 +29,9 @@ from callback.config.observability import (
     emit_trace_check_probe,
 )
 from callback.config.settings import ENV_NAME_RE
-from callback.repositories import ledger
 from callback.repositories.atomic import write_json_atomic, write_text_atomic
+from callback.repositories.ports import StorageError
+from callback.repositories.storage import get_storage
 
 # TODO: upgrade to Python 3.15 and make this a `lazy import` (PEP 810) so CLI commands
 # other than `serve` stop loading FastMCP, LangGraph and Playwright at startup.
@@ -816,7 +816,7 @@ def _print_report(source: Path | str, report: ledger_import.ImportReport) -> Non
 def _run_ledger_imports(
     archives: list[Path], record_csv: Path | None, contacts_db: Path | None
 ) -> None:
-    with closing(ledger.connect()) as conn:
+    with get_storage().ledger.connection() as conn:
         if archives:
             label = ", ".join(str(root) for root in archives)
             _print_report(label, ledger_import.import_archives(conn, archives))
@@ -839,7 +839,7 @@ def ledger_import_cmd(
     """Import old run archives, a record CSV, and a contact ledger. Safe to run twice."""
     try:
         _run_ledger_imports(archives or [], record_csv, contacts_db)
-    except (ValueError, sqlite3.Error, OSError) as exc:
+    except (ValueError, StorageError, OSError) as exc:
         typer.echo(f"error: {exc} (the import is safe to re-run)", err=True)
         raise typer.Exit(1) from exc
 

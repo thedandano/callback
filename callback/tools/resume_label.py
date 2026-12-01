@@ -5,12 +5,12 @@ from callback.config.observability import (
     record_decision,
 )
 from callback.models.envelope import err
-from callback.repositories.resumes import list_resumes
+from callback.repositories.storage import get_storage
 
 
 def resolve_resume_label(session_id: str) -> tuple[str | None, dict | None]:
     """Return (label, None) for the registered resume, or (None, error envelope)."""
-    registered = list_resumes()
+    registered = get_storage().profile.list_resumes()
     if not registered:
         return None, err(
             stage="load_jd",

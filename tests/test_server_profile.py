@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-import callback.graphs.profile.nodes.compile_profile as compile_node
+import callback.repositories.compiled_profile as compiled_profile_module
 import callback.repositories.wiki as wiki_module
 import callback.tools.compile_profile as compile_tool
 import callback.tools.resume_label as resume_label_module
@@ -735,7 +735,7 @@ class TestCreateStory:
         _isolate_profile(tmp_path, monkeypatch)
         _save_profile_with_resumes(tmp_path)
 
-        original_save = compile_node.save_compiled_profile
+        original_save = compiled_profile_module.save_compiled_profile
         state = {"raised": False}
 
         def _raise_once(*args, **kwargs):
@@ -744,7 +744,7 @@ class TestCreateStory:
                 raise RuntimeError("disk full")
             return original_save(*args, **kwargs)
 
-        monkeypatch.setattr(compile_node, "save_compiled_profile", _raise_once)
+        monkeypatch.setattr(compiled_profile_module, "save_compiled_profile", _raise_once)
 
         result = create_story(
             primary_skill="Python",

@@ -6,6 +6,7 @@ from typing import Any
 
 from callback.config.logging import log_exception
 from callback.models.envelope import err
+from callback.repositories.ports import StorageError
 
 
 def graph_or_err(factory: Callable[[], Any], session_id: str | None) -> tuple[Any, dict | None]:
@@ -21,7 +22,8 @@ def graph_or_err(factory: Callable[[], Any], session_id: str | None) -> tuple[An
             session_id=session_id,
             retriable=False,
         )
-    except (sqlite3.Error, OSError) as exc:
+    except (sqlite3.Error, StorageError, OSError) as exc:
+        # The session store is sqlite3 directly, not behind a storage port, so sqlite3.Error stays.
         # Locked, corrupt, read-only, or full session store: report it, don't leak a raw error.
         log_exception({"event": "session_store_error", "session_id": session_id})
         return None, err(

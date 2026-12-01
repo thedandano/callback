@@ -2,8 +2,6 @@
 
 import json
 import logging
-import sqlite3
-from contextlib import closing
 from datetime import UTC, datetime
 
 from callback.config import paths
@@ -12,7 +10,8 @@ from callback.graphs.node_log import log_enter
 from callback.models.ledger import RunRecord
 from callback.models.section_map import SectionMap
 from callback.models.state import ApplyState
-from callback.repositories import ledger
+from callback.repositories.ports import StorageError
+from callback.repositories.storage import get_storage
 from callback.services import scorer
 from callback.services.section_text import sections_to_text
 
@@ -56,9 +55,8 @@ def finalize(state: ApplyState) -> dict:
                 "reason": "no wiki stories cover required keywords" if state.no_coverage else None,
             },
         )
-        with closing(ledger.connect()) as conn:
-            ledger.record_run(conn, run)
-    except (sqlite3.Error, OSError, TypeError, ValueError) as exc:
+        get_storage().ledger.record_run(run)
+    except (StorageError, OSError, TypeError, ValueError) as exc:
         logger.error(
             json.dumps(
                 {

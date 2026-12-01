@@ -8,8 +8,8 @@ from unittest.mock import patch
 
 import pytest
 
+import callback.repositories.resumes as resume_label
 import callback.server as server
-import callback.tools.resume_label as resume_label
 from callback.config import paths
 from callback.graphs.apply.graph import get_apply_graph
 from callback.models.section_map import ContactInfo, ExperienceEntry, SectionMap, SkillsSection

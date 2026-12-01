@@ -224,7 +224,7 @@ def test_load_jd_returns_handoff_envelope():
 
     jd_text = "Python engineer needed"
 
-    with patch("callback.tools.resume_label.list_resumes", return_value=["resume"]):
+    with patch("callback.repositories.resumes.list_resumes", return_value=["resume"]):
         result = load_jd(jd_raw_text=jd_text)
     session_id = result["session_id"]
     uuid.UUID(session_id)
@@ -245,7 +245,7 @@ def test_load_jd_returns_handoff_envelope():
 def test_load_jd_returns_dict_envelope():
     from callback.tools.load_jd import load_jd
 
-    with patch("callback.tools.resume_label.list_resumes", return_value=["resume"]):
+    with patch("callback.repositories.resumes.list_resumes", return_value=["resume"]):
         result = load_jd(jd_raw_text="Python engineer needed")
 
     assert isinstance(result, dict)
@@ -296,7 +296,7 @@ def test_load_jd_trace_payload_carries_jd_text_and_full_output_data(monkeypatch)
     monkeypatch.setenv("LANGSMITH_API_KEY", "lsv2-secret")
 
     with (
-        patch("callback.tools.resume_label.list_resumes", return_value=["resume"]),
+        patch("callback.repositories.resumes.list_resumes", return_value=["resume"]),
         patch("callback.graphs.apply.api.get_apply_graph", return_value=FakeGraph()),
         patch("callback.config.observability._get_traceable", return_value=fake_traceable),
     ):
@@ -328,7 +328,7 @@ def test_load_jd_returns_error_when_session_store_is_readonly():
             raise sqlite3.OperationalError("attempt to write a readonly database")
 
     with (
-        patch("callback.tools.resume_label.list_resumes", return_value=["resume"]),
+        patch("callback.repositories.resumes.list_resumes", return_value=["resume"]),
         patch("callback.graphs.apply.api.get_apply_graph", return_value=ReadonlyGraph()),
     ):
         result = load_jd(jd_raw_text="Python engineer needed")
@@ -354,7 +354,7 @@ def test_load_jd_returns_error_when_unexpected_exception_escapes_graph():
             raise ValueError("boom")
 
     with (
-        patch("callback.tools.resume_label.list_resumes", return_value=["resume"]),
+        patch("callback.repositories.resumes.list_resumes", return_value=["resume"]),
         patch("callback.graphs.apply.api.get_apply_graph", return_value=BrokenGraph()),
     ):
         result = load_jd(jd_raw_text="Python engineer needed")
@@ -435,7 +435,7 @@ def test_load_jd_accepts_url_with_raw_text_fallback():
 
     with (
         patch("callback.graphs.apply.nodes.jd_fetch.fetch_url_to_markdown", fetch_mock),
-        patch("callback.tools.resume_label.list_resumes", return_value=["resume"]),
+        patch("callback.repositories.resumes.list_resumes", return_value=["resume"]),
     ):
         result = load_jd(
             jd_url=jd_url,
@@ -462,7 +462,7 @@ def test_submit_keywords_stores_jddata_and_routes_missing_wiki_to_onboarding():
     from callback.tools.load_jd import load_jd
     from callback.tools.submit_keywords import submit_keywords
 
-    with patch("callback.tools.resume_label.list_resumes", return_value=["resume"]):
+    with patch("callback.repositories.resumes.list_resumes", return_value=["resume"]):
         loaded = load_jd(jd_raw_text="Python engineer needed")
     session_id = loaded["session_id"]
 
@@ -579,7 +579,7 @@ def test_submit_keywords_returns_envelope_when_extractor_raises(tmp_path, monkey
     from callback.tools.load_jd import load_jd
     from callback.tools.submit_keywords import submit_keywords
 
-    with patch("callback.tools.resume_label.list_resumes", return_value=["resume"]):
+    with patch("callback.repositories.resumes.list_resumes", return_value=["resume"]):
         loaded = load_jd(jd_raw_text="Python engineer needed")
     session_id = loaded["session_id"]
 
@@ -588,7 +588,7 @@ def test_submit_keywords_returns_envelope_when_extractor_raises(tmp_path, monkey
 
     monkeypatch.setattr("callback.services.extractor.extract", broken_extract)
     with patch(
-        "callback.graphs.apply.nodes.parse_initial.get_resume",
+        "callback.repositories.resumes.get_resume",
         return_value=str(tmp_path / "resume.pdf"),
     ):
         result = submit_keywords(session_id=session_id, jd_json=PARTIAL_JD_JSON)
@@ -610,7 +610,7 @@ def test_submit_keywords_reports_extractor_value_error_as_unexpected_error(tmp_p
     from callback.tools.load_jd import load_jd
     from callback.tools.submit_keywords import submit_keywords
 
-    with patch("callback.tools.resume_label.list_resumes", return_value=["resume"]):
+    with patch("callback.repositories.resumes.list_resumes", return_value=["resume"]):
         loaded = load_jd(jd_raw_text="Python engineer needed")
     session_id = loaded["session_id"]
 
@@ -619,7 +619,7 @@ def test_submit_keywords_reports_extractor_value_error_as_unexpected_error(tmp_p
 
     monkeypatch.setattr("callback.services.extractor.extract", broken_extract)
     with patch(
-        "callback.graphs.apply.nodes.parse_initial.get_resume",
+        "callback.repositories.resumes.get_resume",
         return_value=str(tmp_path / "resume.pdf"),
     ):
         result = submit_keywords(session_id=session_id, jd_json=PARTIAL_JD_JSON)
@@ -641,7 +641,7 @@ def test_submit_keywords_reports_checkpoint_value_error_as_invalid_session():
     from callback.tools.load_jd import load_jd
     from callback.tools.submit_keywords import submit_keywords
 
-    with patch("callback.tools.resume_label.list_resumes", return_value=["resume"]):
+    with patch("callback.repositories.resumes.list_resumes", return_value=["resume"]):
         loaded = load_jd(jd_raw_text="Python engineer needed")
     session_id = loaded["session_id"]
 
@@ -676,7 +676,7 @@ def test_submit_keywords_rejects_session_not_waiting_for_keywords():
     from callback.tools.load_jd import load_jd
     from callback.tools.submit_keywords import submit_keywords
 
-    with patch("callback.tools.resume_label.list_resumes", return_value=["resume"]):
+    with patch("callback.repositories.resumes.list_resumes", return_value=["resume"]):
         loaded = load_jd(jd_raw_text="Python engineer needed")
     session_id = loaded["session_id"]
     submit_keywords(session_id=session_id, jd_json=PARTIAL_JD_JSON)
@@ -701,7 +701,7 @@ def test_submit_keywords_ats_format_gap_has_three_entries():
     from callback.tools.load_jd import load_jd
     from callback.tools.submit_keywords import submit_keywords
 
-    with patch("callback.tools.resume_label.list_resumes", return_value=["resume"]):
+    with patch("callback.repositories.resumes.list_resumes", return_value=["resume"]):
         loaded = load_jd(jd_raw_text="Python engineer needed")
     session_id = loaded["session_id"]
 
@@ -751,7 +751,7 @@ def test_submit_keywords_tailor_instructions_include_project_guidance(tmp_path, 
     store.write_page(resume_label, "sections.json", json.dumps(sections))
     store.write_index(resume_label, "Python evidence in dated experience")
 
-    with patch("callback.tools.resume_label.list_resumes", return_value=[resume_label]):
+    with patch("callback.repositories.resumes.list_resumes", return_value=[resume_label]):
         loaded = load_jd(jd_raw_text="Python engineer needed")
     result = submit_keywords(session_id=loaded["session_id"], jd_json=PARTIAL_JD_JSON)
 
@@ -1102,7 +1102,7 @@ story_type: SBI
         }
     )
 
-    with patch("callback.tools.resume_label.list_resumes", return_value=[resume_label]):
+    with patch("callback.repositories.resumes.list_resumes", return_value=[resume_label]):
         loaded = load_jd(jd_raw_text="GenAI engineer needed")
         result = submit_keywords(session_id=loaded["session_id"], jd_json=jd_json)
 
@@ -1201,7 +1201,7 @@ story_type: SBI
         }
     )
 
-    with patch("callback.tools.resume_label.list_resumes", return_value=[resume_label]):
+    with patch("callback.repositories.resumes.list_resumes", return_value=[resume_label]):
         loaded = load_jd(jd_raw_text="GenAI engineer needed")
         result = submit_keywords(session_id=loaded["session_id"], jd_json=jd_json)
 
@@ -1305,7 +1305,7 @@ story_type: SBI
         }
     )
 
-    with patch("callback.tools.resume_label.list_resumes", return_value=[resume_label]):
+    with patch("callback.repositories.resumes.list_resumes", return_value=[resume_label]):
         loaded = load_jd(jd_raw_text="GenAI engineer needed")
         result = submit_keywords(session_id=loaded["session_id"], jd_json=jd_json)
 
@@ -1353,10 +1353,8 @@ def test_submit_keywords_orphaned_required_routes_to_create_story(tmp_path, monk
 
     jd_json = json.dumps({"title": "Backend Engineer", "company": "Co", "required": ["Kafka"]})
     with (
-        patch("callback.tools.resume_label.list_resumes", return_value=[resume_label]),
-        patch(
-            "callback.graphs.apply.nodes.parse_initial.get_resume", return_value=str(resume_path)
-        ),
+        patch("callback.repositories.resumes.list_resumes", return_value=[resume_label]),
+        patch("callback.repositories.resumes.get_resume", return_value=str(resume_path)),
     ):
         loaded = load_jd(jd_raw_text="Kafka engineer needed")
         result = submit_keywords(session_id=loaded["session_id"], jd_json=jd_json)
@@ -1404,7 +1402,7 @@ def test_get_wiki_pages_returns_submit_tailor_workflow(tmp_path, monkeypatch):
     store.write_index(resume_label, "- experience/acme.md")
     store.write_page(resume_label, "experience/acme.md", "Built Python services.")
 
-    with patch("callback.tools.resume_label.list_resumes", return_value=[resume_label]):
+    with patch("callback.repositories.resumes.list_resumes", return_value=[resume_label]):
         loaded = load_jd(jd_raw_text="Python engineer needed")
     submit_keywords(session_id=loaded["session_id"], jd_json=PARTIAL_JD_JSON)
 
@@ -1453,7 +1451,7 @@ def test_get_wiki_pages_rejects_page_id_outside_wiki_root(tmp_path, monkeypatch)
     secret = tmp_path / "secret.txt"
     secret.write_text("hunter2", encoding="utf-8")
 
-    with patch("callback.tools.resume_label.list_resumes", return_value=[resume_label]):
+    with patch("callback.repositories.resumes.list_resumes", return_value=[resume_label]):
         loaded = load_jd(jd_raw_text="Python engineer needed")
     session_id = loaded["session_id"]
     submit_keywords(session_id=session_id, jd_json=PARTIAL_JD_JSON)
@@ -1495,7 +1493,7 @@ def test_get_wiki_pages_rejects_embedded_nul(tmp_path, monkeypatch):
     store.write_page(resume_label, "sections.json", json.dumps(sections))
     store.write_index(resume_label, "- experience/acme.md")
 
-    with patch("callback.tools.resume_label.list_resumes", return_value=[resume_label]):
+    with patch("callback.repositories.resumes.list_resumes", return_value=[resume_label]):
         loaded = load_jd(jd_raw_text="Python engineer needed")
     session_id = loaded["session_id"]
     submit_keywords(session_id=session_id, jd_json=PARTIAL_JD_JSON)
@@ -1726,7 +1724,7 @@ class TestSubmitTailorNoCoverage:
 
         monkeypatch.setenv("CALLBACK_APPS_DIR", str(tmp_path / "applications"))
 
-        with patch("callback.tools.resume_label.list_resumes", return_value=["resume"]):
+        with patch("callback.repositories.resumes.list_resumes", return_value=["resume"]):
             session_id = load_jd(jd_raw_text="Python engineer needed")["session_id"]
         submit_keywords(session_id=session_id, jd_json=_NO_COVERAGE_JD_JSON)
 
@@ -1775,7 +1773,7 @@ class TestSubmitTailorNoCoverage:
 
         monkeypatch.setenv("CALLBACK_APPS_DIR", str(tmp_path / "applications"))
 
-        with patch("callback.tools.resume_label.list_resumes", return_value=["resume"]):
+        with patch("callback.repositories.resumes.list_resumes", return_value=["resume"]):
             session_id = load_jd(jd_raw_text="Python engineer needed")["session_id"]
         submit_keywords(session_id=session_id, jd_json=_NO_COVERAGE_JD_JSON)
 
@@ -1808,7 +1806,7 @@ def test_load_jd_auto_selects_single_registered_resume():
     from callback.graphs.apply.graph import get_apply_graph, make_config
     from callback.tools.load_jd import load_jd
 
-    with patch("callback.tools.resume_label.list_resumes", return_value=["default"]):
+    with patch("callback.repositories.resumes.list_resumes", return_value=["default"]):
         result = load_jd(jd_raw_text="Python engineer needed")
 
     session_id = result["session_id"]
@@ -1830,7 +1828,7 @@ def test_load_jd_stores_first_registered_resume_when_several():
     from callback.graphs.apply.graph import get_apply_graph, make_config
     from callback.tools.load_jd import load_jd
 
-    with patch("callback.tools.resume_label.list_resumes", return_value=["a", "b"]):
+    with patch("callback.repositories.resumes.list_resumes", return_value=["a", "b"]):
         result = load_jd(jd_raw_text="Python engineer needed")
 
     session_id = result["session_id"]
@@ -1849,7 +1847,7 @@ def test_load_jd_uses_first_registered_resume_and_warns_when_several(caplog):
     from callback.tools.resume_label import resolve_resume_label
 
     caplog.set_level("WARNING", logger="callback.server")
-    with patch("callback.tools.resume_label.list_resumes", return_value=["a", "b"]):
+    with patch("callback.repositories.resumes.list_resumes", return_value=["a", "b"]):
         resolved, err = resolve_resume_label("sess-1")
     actual = {
         "resolved": resolved,
@@ -1864,7 +1862,7 @@ def test_load_jd_returns_no_resume_registered_error_when_empty():
     """No registered resumes returns no_resume_registered error."""
     from callback.tools.load_jd import load_jd
 
-    with patch("callback.tools.resume_label.list_resumes", return_value=[]):
+    with patch("callback.repositories.resumes.list_resumes", return_value=[]):
         result = load_jd(jd_raw_text="Python engineer needed")
 
     expected = {
@@ -1895,9 +1893,7 @@ def test_parse_initial_wiki_miss_calls_get_resume_and_extracts_text(tmp_path):
     resume.write_text("Lead Engineer with Python and Kubernetes experience")
     state = ApplyState(session_id="s1", resume_label="lead")
 
-    with patch(
-        "callback.graphs.apply.nodes.parse_initial.get_resume", return_value=str(resume)
-    ) as mock_get:
+    with patch("callback.repositories.resumes.get_resume", return_value=str(resume)) as mock_get:
         result = parse_initial(state)
 
     mock_get.assert_called_once_with("lead")
@@ -1913,7 +1909,7 @@ def test_parse_initial_wiki_miss_resume_not_found_returns_noop_sentinel():
     state = ApplyState(session_id="s1", resume_label="ghost")
 
     with patch(
-        "callback.graphs.apply.nodes.parse_initial.get_resume",
+        "callback.repositories.resumes.get_resume",
         side_effect=ResumeNotFoundError("ghost"),
     ):
         result = parse_initial(state)
@@ -1942,7 +1938,7 @@ def test_parse_initial_labels_the_resume_file_as_score_source(tmp_path, decision
     resume = tmp_path / "resume.txt"
     resume.write_text("Lead Engineer with Python and Kubernetes experience")
 
-    with patch("callback.graphs.apply.nodes.parse_initial.get_resume", return_value=str(resume)):
+    with patch("callback.repositories.resumes.get_resume", return_value=str(resume)):
         parse_initial(ApplyState(session_id="s1", resume_label="lead"))
 
     assert decisions == {"initial_score_source": "resume_file"}
@@ -1959,7 +1955,7 @@ def test_parse_initial_labels_sections_text_when_the_resume_file_is_missing(deci
             return_value=(MINIMAL_SECTIONS_JSON, "index", "sections text"),
         ),
         patch(
-            "callback.graphs.apply.nodes.parse_initial.get_resume",
+            "callback.repositories.resumes.get_resume",
             side_effect=ResumeNotFoundError("ghost"),
         ),
     ):
@@ -1982,7 +1978,7 @@ def test_parse_initial_labels_no_source_when_nothing_is_available(decisions):
     no_label = dict(decisions)
     decisions.clear()
     with patch(
-        "callback.graphs.apply.nodes.parse_initial.get_resume",
+        "callback.repositories.resumes.get_resume",
         side_effect=ResumeNotFoundError("ghost"),
     ):
         parse_initial(ApplyState(session_id="s1", resume_label="ghost"))
@@ -1998,10 +1994,10 @@ def test_parse_initial_labels_no_source_when_nothing_is_available(decisions):
 def test_resolve_resume_label_labels_the_pick(decisions):
     from callback.tools.resume_label import resolve_resume_label
 
-    with patch("callback.tools.resume_label.list_resumes", return_value=["a"]):
+    with patch("callback.repositories.resumes.list_resumes", return_value=["a"]):
         resolve_resume_label("sess-1")
     one = dict(decisions)
-    with patch("callback.tools.resume_label.list_resumes", return_value=["a", "b"]):
+    with patch("callback.repositories.resumes.list_resumes", return_value=["a", "b"]):
         resolve_resume_label("sess-1")
 
     actual = {"one": one, "several": decisions}
@@ -2050,7 +2046,7 @@ def test_parse_initial_wiki_hit_uses_pdf_for_parsed_initial(tmp_path):
 
     with (
         patch("callback.graphs.apply.nodes.parse_initial._load_wiki_sections") as mock_wiki,
-        patch("callback.graphs.apply.nodes.parse_initial.get_resume", return_value=str(resume)),
+        patch("callback.repositories.resumes.get_resume", return_value=str(resume)),
     ):
         mock_wiki.return_value = (
             MINIMAL_SECTIONS_JSON,
@@ -2084,7 +2080,7 @@ def test_parse_initial_wiki_hit_pdf_missing_falls_back_to_sections_text():
     with (
         patch("callback.graphs.apply.nodes.parse_initial._load_wiki_sections") as mock_wiki,
         patch(
-            "callback.graphs.apply.nodes.parse_initial.get_resume",
+            "callback.repositories.resumes.get_resume",
             side_effect=ResumeNotFoundError("eng"),
         ),
     ):
@@ -2511,7 +2507,7 @@ def _session_at_tailor() -> str:
     from callback.tools.load_jd import load_jd
     from callback.tools.submit_keywords import submit_keywords
 
-    with patch("callback.tools.resume_label.list_resumes", return_value=["resume"]):
+    with patch("callback.repositories.resumes.list_resumes", return_value=["resume"]):
         session_id = load_jd(jd_raw_text="Swift engineer needed")["session_id"]
     submit_keywords(session_id=session_id, jd_json=_RESP_JD_JSON)
     return session_id

@@ -5,10 +5,8 @@ import logging
 from callback.config.observability import trace_node
 from callback.graphs.node_log import log_enter
 from callback.models.state import ProfileState
-from callback.repositories.compiled_profile import (
-    ProfileMissingError,
-    load_compiled_profile,
-)
+from callback.repositories.compiled_profile import ProfileMissingError
+from callback.repositories.storage import get_storage
 
 logger = logging.getLogger("callback.profile_nodes")
 
@@ -33,7 +31,7 @@ def check_orphans(state: ProfileState) -> dict:
         if active is not None:
             return {"orphaned_skills": active}
     try:
-        profile = load_compiled_profile()
+        profile = get_storage().profile.load_compiled_profile()
         active = [o.skill for o in profile.orphaned_skills if not o.deferred]
         return {"orphaned_skills": active}
     except ProfileMissingError:

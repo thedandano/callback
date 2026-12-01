@@ -1116,7 +1116,8 @@ def test_ledger_import_database_error_exits_with_an_error(tmp_path):
     csv_path = tmp_path / "r.csv"
     csv_path.write_text("Company,Title,URL\n")
 
-    with patch("callback.cli.ledger.connect", side_effect=sqlite3.OperationalError("locked")):
+    locked = sqlite3.OperationalError("locked")
+    with patch("callback.repositories.ledger.connect", side_effect=locked):
         result = runner.invoke(app, ["ledger", "import", "--csv", str(csv_path)])
 
     assert (result.exit_code, result.stderr.splitlines()) == (
@@ -1129,7 +1130,7 @@ def test_ledger_import_file_system_error_exits_with_an_error(tmp_path):
     csv_path = tmp_path / "r.csv"
     csv_path.write_text("Company,Title,URL\n")
 
-    with patch("callback.cli.ledger.connect", side_effect=PermissionError("denied")):
+    with patch("callback.repositories.ledger.connect", side_effect=PermissionError("denied")):
         result = runner.invoke(app, ["ledger", "import", "--csv", str(csv_path)])
 
     assert (result.exit_code, result.stderr.splitlines()) == (

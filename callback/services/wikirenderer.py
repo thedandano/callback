@@ -1,6 +1,6 @@
 from callback.models.profile import CompiledProfile, CreatedStory
 from callback.repositories import story_pages
-from callback.repositories.wiki import WikiStore
+from callback.repositories.storage import get_storage
 
 
 def _skill_story_map(stories_: list[CreatedStory]) -> dict[str, CreatedStory]:
@@ -32,4 +32,4 @@ def _index_content(profile: CompiledProfile) -> str:
 
 
 def render_index(resume_label: str, profile: CompiledProfile) -> None:
-    WikiStore().write_index(resume_label, _index_content(profile))
+    get_storage().profile.write_index(resume_label, _index_content(profile))

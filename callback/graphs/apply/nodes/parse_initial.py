@@ -8,8 +8,8 @@ from callback.graphs.node_log import log_enter
 from callback.models.section_map import SectionMap
 from callback.models.state import ApplyState
 from callback.repositories import story_migration
-from callback.repositories.resumes import ResumeNotFoundError, get_resume
-from callback.repositories.wiki import WikiStore
+from callback.repositories.resumes import ResumeNotFoundError
+from callback.repositories.storage import get_storage
 from callback.services import extractor as resume_extractor
 from callback.services.experience_years import candidate_experience_years
 from callback.services.section_text import sections_to_text
@@ -23,8 +23,7 @@ def _load_wiki_sections(resume_label: str) -> tuple[str, str, str]:
     Returns (sections_json, wiki_index, resume_text) where resume_text is empty
     when sections_json is empty.
     """
-    store = WikiStore()
-    pages = store.read_pages(resume_label, ["sections.json", "index.md"])
+    pages = get_storage().profile.read_pages(resume_label, ["sections.json", "index.md"])
     sections_json = pages.get("sections.json", "")
     wiki_index = pages.get("index.md", "")
     if not sections_json:
@@ -56,7 +55,7 @@ def parse_initial(state: ApplyState) -> dict:
         }
 
     try:
-        resume_path = get_resume(state.resume_label)
+        resume_path = get_storage().profile.get_resume(state.resume_label)
     except ResumeNotFoundError:
         fallback = sections_text if sections_json else "<noop:parse:no-source>"
         logger.warning(

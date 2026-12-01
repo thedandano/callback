@@ -5,7 +5,7 @@ import logging
 from callback.config.observability import trace_node
 from callback.graphs.node_log import log_enter
 from callback.models.state import ProfileState
-from callback.repositories.resumes import list_resumes
+from callback.repositories.storage import get_storage
 
 logger = logging.getLogger("callback.profile_nodes")
 
@@ -17,4 +17,4 @@ def check_profile(state: ProfileState) -> dict:
     missing compiled profile.
     """
     log_enter(logger, "check_profile", state)
-    return {"profile_exists": len(list_resumes()) > 0}
+    return {"profile_exists": len(get_storage().profile.list_resumes()) > 0}

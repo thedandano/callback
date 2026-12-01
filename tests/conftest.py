@@ -3,6 +3,7 @@ import pytest
 from callback.config import paths
 from callback.graphs.apply.graph import get_apply_graph
 from callback.graphs.profile.graph import get_profile_graph
+from callback.repositories.storage import get_storage
 
 
 @pytest.fixture(autouse=True)
@@ -22,11 +23,13 @@ def isolate_server_db(tmp_path, monkeypatch):
 
     get_apply_graph.cache_clear()
     get_profile_graph.cache_clear()
+    get_storage.cache_clear()
 
     yield
 
     get_apply_graph.cache_clear()
     get_profile_graph.cache_clear()
+    get_storage.cache_clear()
 
 
 @pytest.fixture(autouse=True)
