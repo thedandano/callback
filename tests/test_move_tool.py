@@ -234,7 +234,7 @@ def test_merge_into_remote_runs_through_the_tool(configured):
     report = reply["data"]["report"]
     assert (report["direction"], report["storage_mode_set"], report["rows_written"]["jobs"]) == (
         "merge_into_remote",
-        None,
+        "remote",
         5,
     )
 

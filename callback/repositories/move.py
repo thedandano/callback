@@ -430,7 +430,7 @@ def prepare(direction: str, eps: Endpoints) -> Prepared:
 
 
 def _mode_to_set(direction: str) -> str | None:
-    if direction == TO_REMOTE and not storage_factory.remote_mode():
+    if direction in (TO_REMOTE, MERGE_INTO_REMOTE) and not storage_factory.remote_mode():
         return "remote"
     return "local" if direction == TO_LOCAL else None
 
