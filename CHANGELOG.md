@@ -37,6 +37,9 @@
 
 ### Features
 
+- Storage you can move: callback can keep your profile, ledger and PDFs in a Postgres database and an S3-compatible bucket that you host, so several machines share one set of data. Local files stay the default. Nothing moves on its own: `callback migrate` (old profile files into the database), `callback migrate --to remote|local`, `callback migrate --merge-into remote` (add a second machine), the `migrate_storage` tool, `callback config storage local|remote`, and `callback pdf pull <job_key|session_id>` for older PDFs. Every move previews first, writes a backup to `<data>/backups/`, and checks the copy by SHA-256. See the README section "Storage and several machines".
+- Replies can carry storage notices (`storage_migration_available`, `legacy_stories_pending`, `storage_migration_required`) and storage errors (`storage_unavailable`, `storage_not_configured`, `storage_config_unsafe`, `storage_schema_newer`, `storage_migrated_restart`, `storage_error`). `find_job` returns `pdf_key`.
+- The old silent story migration is gone. Tools no longer move stories out of `accomplishments.json`; only `callback migrate` does. Until then, replies carry `legacy_stories_pending`.
 - Two-pass keyword extraction: `load_jd` and pass 1 are unchanged. On the tailor route, `submit_keywords` returns `responsibilities_protocol` and asks the host to run it in a fresh subagent, then send the list to the new `submit_responsibilities` tool. Hosts without subagents skip it. `key_responsibilities` come back as short keywords instead of sentences. Scoring is unchanged. kw-eval v3 responsibilities recall: 15% before, about 88–95% after, depending on the model.
 - `required_any` OR-groups + atomic keyword extraction — disjunctive requirements ("one or more of A, B, C") now score as a single required unit matched if any member matches; unmatched groups surface as `score_gap.required_missing_any`.
 - `preferred_any` OR-groups — the same primitive on the preferred side: disjunctions in a nice-to-have section score as a single preferred unit at preferred weight; unmatched groups surface as `score_gap.preferred_missing_any`.
@@ -45,6 +48,14 @@
 
 - E1 extract eval now grades `key_responsibilities` (new `responsibilities_recall` check, pass at 0.7, with aliases). Every E1 answer key was re-audited by a blind reviewer council. `groups_match` now also fails an OR-group that mixes members of different requirements, such as `[Kubernetes, AWS]`.
 - chore: remove deprecated go-apply bridge (`bridge.py`) and its tests — the module was wired into nothing at runtime.
+
+### Upgrade steps for storage
+
+1. Upgrade callback (`callback update`) on **every** machine before you switch any machine to remote. A version from before this change does not know about remote mode.
+2. Nothing changes until you ask. To use the new storage, run `callback migrate --dry-run`, then `callback migrate`. It backs up first, copies your profile into the database, then renames the old files (`profile-wiki/`, `compiled_profile.json`, `accomplishments.json`, `preferences.json`) to `<name>.migrated-<time>`. Restart your MCP client afterwards.
+3. For remote: create the bucket, run `callback config storage remote`, then `callback migrate --to remote --dry-run` and `callback migrate --to remote`. On another machine, run `callback config storage remote`, and `callback migrate --merge-into remote` if it has its own data.
+4. An old callback run on the same data folder after step 2 finds no profile files (they were renamed), so it starts with a fresh, empty profile and asks you to onboard. The ledger still works, because its schema only grew. To go back to an old version with your profile, restore the backup tarball from `<data>/backups/` and delete the `*.migrated-*` files, then run the old version.
+5. Remote mode refuses to start if `~/.config/callback/env.json` is readable by group or others. `callback config storage` writes it with mode 0600.
 
 ### Important Upgrade Note
 
