@@ -19,7 +19,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
 
-from sqlalchemy import Connection, Row, Table, delete, exists, func, select, update
+from sqlalchemy import Connection, Row, Table, delete, exists, func, or_, select, update
 from sqlalchemy.dialects import postgresql, sqlite
 
 from callback.models.ledger import JobFields, JobNameMatch, RunRecord, StatusUpdate
@@ -817,6 +817,20 @@ def export_contacts(
     columns and filters.
     """
     return _event_rows(conn, status_prefix, since, edd_only=True)
+
+
+def recorded_pdf_path(conn: Connection, ref: str) -> str | None:
+    """The PDF path of the run named by `ref` (a session_id), or of the latest run of the job
+    named by `ref` (a job_key) that has one. Latest means (finalized_at, session_id)."""
+    candidates = conn.execute(
+        select(runs.c.session_id, runs.c.finalized_at, runs.c.pdf_path).where(
+            or_(runs.c.session_id == ref, runs.c.job_key == ref), runs.c.pdf_path.isnot(None)
+        )
+    ).all()
+    with_path = [run for run in candidates if run.pdf_path]
+    if not with_path:
+        return None
+    return max(with_path, key=lambda run: (run.finalized_at, run.session_id)).pdf_path
 
 
 def job_exists(conn: Connection, key: str) -> bool:

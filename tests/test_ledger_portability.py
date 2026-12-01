@@ -294,3 +294,24 @@ def test_equal_sort_keys_fall_back_to_job_key_in_code_point_order(any_ledger):
         [j["job_key"] for j in listed["company_jobs"]],
     )
     assert actual == (expected, expected, expected)
+
+
+def test_recorded_pdf_path_resolves_a_session_or_a_jobs_latest_pdf(any_ledger):
+    url = "https://jobs.example.com/a"
+    any_ledger.record_run(_run("s1", url=url, at="2026-10-01T10:00:00+00:00"))
+    any_ledger.record_run(_run("s3", url=url, at="2026-10-02T10:00:00+00:00"))
+    any_ledger.record_run(_run("s2", url=url, at="2026-10-02T10:00:00+00:00"))
+    no_pdf = _run("s4", url=url, at="2026-10-09T10:00:00+00:00").model_copy(
+        update={"pdf_path": None}
+    )
+    any_ledger.record_run(no_pdf)
+
+    actual = (
+        any_ledger.recorded_pdf_path("s1"),
+        any_ledger.recorded_pdf_path("s4"),
+        any_ledger.recorded_pdf_path(url),
+        any_ledger.recorded_pdf_path("missing"),
+    )
+
+    # The job's latest run with a PDF is s3 (ties on finalized_at go to the greater session id).
+    assert actual == ("/s1.pdf", None, "/s3.pdf", None)

@@ -44,15 +44,6 @@ class SqlLedger:
         except (sqlite3.Error, SQLAlchemyError) as exc:
             raise storage_error(exc) from exc
 
-    @contextmanager
-    def connection(self) -> Iterator[SqlLedger]:
-        """Transitional: `cli.py` still wraps the importers in this block. It yields the ledger
-        itself, which the importers now call through; each call opens its own connection. One is
-        opened on entry so an unreachable store fails before any import work."""
-        with self._session():
-            pass
-        yield self
-
     def record_run(self, run: RunRecord) -> None:
         with self._session() as conn:
             ledger.record_run(conn, run)
@@ -80,6 +71,10 @@ class SqlLedger:
     def export_contacts(self, *, status_prefix: str | None, since: str | None) -> list[dict]:
         with self._session() as conn:
             return ledger.export_contacts(conn, status_prefix=status_prefix, since=since)
+
+    def recorded_pdf_path(self, ref: str) -> str | None:
+        with self._session() as conn:
+            return ledger.recorded_pdf_path(conn, ref)
 
     # The one-time importers (`services/ledger_import.py`) call these.
 

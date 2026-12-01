@@ -9,7 +9,6 @@ from typer.testing import CliRunner
 from callback.cli import app
 from callback.graphs.apply.nodes.render import render
 from callback.models.ledger import RunRecord
-from callback.repositories import ledger
 from callback.repositories.ports import StorageError
 from callback.repositories.storage import get_storage
 from tests.fixtures_blobs import render_state  # noqa: F401  (pytest fixture)
@@ -85,17 +84,15 @@ def test_failed_commit_returns_error_then_retry_succeeds(render_state, monkeypat
 
 
 def _record_run(pdf: Path) -> None:
-    with get_storage().ledger.connection() as conn:
-        ledger.record_run(
-            conn,
-            RunRecord(
-                session_id="sess-1",
-                timestamp="2026-10-12T00:00:00+00:00",
-                jd_url="https://example.com/job/1",
-                keywords={"company": "Acme", "title": "Engineer"},
-                pdf_path=str(pdf),
-            ),
+    get_storage().ledger.record_run(
+        RunRecord(
+            session_id="sess-1",
+            timestamp="2026-10-12T00:00:00+00:00",
+            jd_url="https://example.com/job/1",
+            keywords={"company": "Acme", "title": "Engineer"},
+            pdf_path=str(pdf),
         )
+    )
 
 
 def test_pdf_pull_prints_the_path_and_copies_with_to(tmp_path):

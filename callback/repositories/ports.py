@@ -96,6 +96,11 @@ class LedgerRepo(Protocol):
 
     def job_exists(self, job_key: str) -> bool: ...
 
+    def recorded_pdf_path(self, ref: str) -> str | None:
+        """The PDF path of a run (`ref` a session_id) or of a job's latest run that has one
+        (`ref` a job_key); None when there is none."""
+        ...
+
     def find_job(self, *, url: str | None, company: str | None, title: str | None) -> dict: ...
 
     def export_jobs(self, *, status_prefix: str | None, since: str | None) -> list[dict]: ...
@@ -145,11 +150,6 @@ class LedgerRepo(Protocol):
     def has_status_event(
         self, *, job_key: str, status: str, recorded_at: str, source: str, note: str | None
     ) -> bool: ...
-
-    def connection(self) -> AbstractContextManager[LedgerRepo]:
-        """Transitional: `cli.py` still wraps the importers in this block, and it yields the
-        ledger itself. Remove it once the CLI passes `get_storage().ledger` to the importers."""
-        ...
 
 
 class BlobStore(Protocol):

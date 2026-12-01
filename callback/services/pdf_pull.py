@@ -3,27 +3,21 @@
 from __future__ import annotations
 
 import shutil
-import sqlite3
 from pathlib import Path
 
-_LATEST_PDF_SQL = """
-SELECT pdf_path FROM runs
-WHERE session_id = ? OR job_key = ?
-ORDER BY finalized_at DESC, rowid DESC
-LIMIT 1
-"""
+from callback.repositories.ports import LedgerRepo
 
 
 class PdfNotFoundError(Exception):
     """No run, no recorded PDF, or the recorded file is gone."""
 
 
-def recorded_pdf_path(conn: sqlite3.Connection, ref: str) -> Path:
+def recorded_pdf_path(store: LedgerRepo, ref: str) -> Path:
     """The local PDF recorded for a session_id, or for a job_key's latest run."""
-    row = conn.execute(_LATEST_PDF_SQL, (ref, ref)).fetchone()
-    if row is None or not row[0]:
+    recorded = store.recorded_pdf_path(ref)
+    if not recorded:
         raise PdfNotFoundError(f"no PDF recorded for {ref!r}")
-    path = Path(row[0])
+    path = Path(recorded)
     if not path.is_file():
         raise PdfNotFoundError(f"PDF recorded for {ref!r} is missing from disk: {path}")
     return path
