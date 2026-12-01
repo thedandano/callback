@@ -4,6 +4,8 @@ import datetime
 
 from callback.config.logging import log_exception
 from callback.models.envelope import err
+from callback.repositories.ports import StorageUnavailable
+from callback.tools.errors import storage_unavailable_error
 
 
 def is_iso_date(value: str) -> bool:
@@ -30,6 +32,8 @@ def identity_error(url: str | None, company: str | None, title: str | None) -> d
 
 def ledger_error(exc: Exception) -> dict:
     """Envelope for a ledger that cannot be opened, read, or written. Call from an except."""
+    if isinstance(exc, StorageUnavailable):
+        return storage_unavailable_error(exc)
     log_exception({"tool": "ledger", "event": "ledger_error", "error": str(exc)})
     return err(
         "ledger", "ledger_error", f"could not read or write the ledger: {exc}", retriable=True

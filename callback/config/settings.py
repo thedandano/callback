@@ -30,6 +30,23 @@ def env_file_is_private() -> bool:
     return not stat.S_IMODE(path.stat().st_mode) & (stat.S_IRWXG | stat.S_IRWXO)
 
 
+def s3_endpoint_problem(url: str) -> str | None:
+    """Why `url` cannot be an S3 endpoint, or None. https, or http only on a loopback host.
+
+    The message never echoes the URL.
+    """
+    try:
+        parsed = urlsplit(url)
+        host = parsed.hostname
+    except ValueError:
+        return "is not a valid URL"
+    if not host or parsed.scheme not in ("http", "https"):
+        return "must be an http(s) URL with a host"
+    if parsed.scheme == "http" and host not in {"localhost", "127.0.0.1", "::1"}:
+        return "must use https (plain http only for localhost, 127.0.0.1 or ::1)"
+    return None
+
+
 def mask_database_url(url: str) -> str:
     """Show scheme://user:***@host:port/path; fail closed to a full mask if unsure.
 

@@ -2,7 +2,6 @@
 
 from pathlib import Path
 
-from callback.config import paths
 from callback.config.logging import log
 from callback.config.observability import (
     trace_tool,
@@ -10,6 +9,7 @@ from callback.config.observability import (
 from callback.graphs.apply import api as apply_api
 from callback.models.envelope import err, ok
 from callback.models.section_map import SectionMap
+from callback.repositories.storage import ledger_location
 from callback.services.section_edits import apply_edits, detect_uncovered_skills
 from callback.tools.errors import graph_or_err, unexpected_error
 from callback.tools.workflow import complete_workflow
@@ -20,7 +20,7 @@ def _submit_tailor_artifacts(final: dict) -> dict:
     return {
         "pdf_path": final.get("pdf_path"),
         "pdf_key": final.get("pdf_key"),
-        "ledger_path": str(paths.ledger_path()),
+        "ledger_path": ledger_location(),
     }
 
 

@@ -33,7 +33,13 @@ from callback.config.settings import ENV_NAME_RE
 from callback.repositories import migrate
 from callback.repositories.atomic import write_json_atomic, write_text_atomic
 from callback.repositories.ports import StorageError, StorageSchemaNewer
-from callback.repositories.storage import get_storage
+from callback.repositories.storage import (
+    get_storage,
+    ledger_location,
+    remote_engine,
+    remote_mode,
+    remote_settings,
+)
 
 # TODO: upgrade to Python 3.15 and make this a `lazy import` (PEP 810) so CLI commands
 # other than `serve` stop loading FastMCP, LangGraph and Playwright at startup.
@@ -544,10 +550,29 @@ def config_langsmith(
     typer.echo("Use `callback logs --follow` to inspect startup or tracing warnings.")
 
 
+def _remote_status_lines(lines: list[str]) -> list[str]:
+    """Remote mode: the redacted database target and its schema revision."""
+    try:
+        found = remote_settings()
+        revision = migrate.read_remote_revision(remote_engine(found.database_url))
+        migrate.refuse_newer_schema(revision, "the remote database")
+    except (StorageSchemaNewer, StorageError) as exc:
+        return [*lines, f"remote storage: unreadable ({exc})"]
+    behind = revision != migrate.head_revision()
+    return [
+        *lines,
+        f"database: {ledger_location()}",
+        f"schema revision: {revision or 'none'} (latest {migrate.head_revision()})",
+        f"migration pending: {'yes' if behind else 'no'}",
+    ]
+
+
 def _storage_status_lines() -> list[str]:
     """Storage mode, schema revision, pending migration and backups, for `config status`."""
     lines = [f"storage mode: {os.environ.get('CALLBACK_STORAGE', 'local')}"]
     try:
+        if remote_mode():
+            return _remote_status_lines(lines)
         found = migrate.detect()
     except (StorageSchemaNewer, StorageError) as exc:
         return [*lines, f"schema: unreadable ({exc})"]
@@ -638,13 +663,28 @@ def config_env_list(
 
 
 STORAGE_MODES = ("local", "remote")
-REMOTE_NOT_ACTIVE_WARNING = (
-    "WARNING: remote storage is NOT active in this version yet. The settings are saved, "
-    "but callback still uses local storage and no data was moved."
+REMOTE_ON_NOTE = (
+    "Remote storage turns on at the next restart. This command moves no data and does not "
+    "create the database tables; your local data stays where it is."
+)
+REMOTE_DATA_KEPT_NOTE = (
+    "Remote data (the database and the bucket) was not touched and never is. To remove it, "
+    "drop the database and empty the bucket with your provider."
 )
 
 
+def _check_endpoint(endpoint: str) -> None:
+    if endpoint and (problem := settings.s3_endpoint_problem(endpoint)):
+        raise ConfigError(f"S3 endpoint {problem}")
+
+
 def _check_database_url(url: str) -> None:
+    try:
+        scheme = urlsplit(url).scheme
+    except ValueError as exc:
+        raise ConfigError("database URL is not a valid URL") from exc
+    if scheme.split("+")[0] not in ("postgresql", "postgres"):
+        raise ConfigError("database URL must start with postgresql://")
     parts = urlsplit(url)
     if parts.password is not None or not parts.hostname or not parts.username:
         raise ConfigError(
@@ -663,6 +703,7 @@ def _url_with_password(url: str, password: str) -> str:
 def _remote_storage_settings(
     database_url: str | None, bucket: str | None, prefix: str, endpoint: str
 ) -> dict[str, str]:
+    _check_endpoint(endpoint)
     url = database_url or typer.prompt("Database URL (without password)")
     _check_database_url(url)
     password = typer.prompt("Database password", hide_input=True)
@@ -706,7 +747,7 @@ def config_storage(
     _write_env_file(env)
     typer.echo(f"Set CALLBACK_STORAGE={mode} in {paths.env_file()}")
     if mode == "remote":
-        typer.echo(REMOTE_NOT_ACTIVE_WARNING, err=True)
+        typer.echo(REMOTE_ON_NOTE, err=True)
     typer.echo("Restart your MCP host so it reloads the new environment.")
 
 
@@ -791,8 +832,9 @@ def uninstall(
             "--purge",
             help=(
                 "Also delete application data, state, and settings (incl. API keys). "
-                "This deletes the ledger (ledger.db): your whole job history, every status "
-                "and application record. It cannot be undone."
+                "This deletes the local ledger (ledger.db): your whole job history, every "
+                "status and application record. It cannot be undone. Remote data (database "
+                "and bucket) is never touched."
             ),
         ),
     ] = False,
@@ -817,6 +859,7 @@ def uninstall(
             if directory.exists():
                 shutil.rmtree(directory)
                 typer.echo(f"Deleted: {directory}")
+        typer.echo(REMOTE_DATA_KEPT_NOTE)
 
     if config_error is not None:
         typer.echo(f"uninstall failed: {config_error}", err=True)

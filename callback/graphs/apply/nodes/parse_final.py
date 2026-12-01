@@ -15,10 +15,12 @@ logger = logging.getLogger("callback.apply_nodes")
 
 
 def _readable_pdf(state: ApplyState) -> AbstractContextManager[Path]:
-    """The blob's local file when render published one, else the plain local path."""
-    if state.pdf_key:
+    """The file render wrote (it is already local, so nothing is fetched); only when it is gone,
+    for example after a retry on another machine, the blob store's copy."""
+    written = Path(state.pdf_path or "")
+    if state.pdf_key and not written.is_file():
         return get_storage().blobs.local_path(state.pdf_key)
-    return nullcontext(Path(state.pdf_path or ""))
+    return nullcontext(written)
 
 
 @trace_node("apply", "parse_final")

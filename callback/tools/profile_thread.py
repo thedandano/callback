@@ -4,6 +4,8 @@ from callback.config.logging import log_exception
 from callback.graphs.profile import api as profile_api
 from callback.models.envelope import err
 from callback.models.state import ProfileState
+from callback.repositories.ports import StorageUnavailable
+from callback.tools.errors import storage_unavailable_error
 
 
 def _compile_failed_after_save_error(stage: str, session_id: str) -> dict:
@@ -61,6 +63,8 @@ def run_profile_thread(
     """
     try:
         session = profile_api.run_thread(session_id, state, tool_name=stage)
+    except StorageUnavailable as exc:
+        return None, storage_unavailable_error(exc, session_id)
     except Exception:
         log_exception({"tool": stage, "session_id": session_id, "event": "unexpected_error"})
         return None, _profile_failure_error(session_id, stage)

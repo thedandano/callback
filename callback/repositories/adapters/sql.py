@@ -305,7 +305,7 @@ class SqlProfile:
         """Register a resume, replacing every other label. Returns where it is stored."""
         source = Path(path)
         key = f"resumes/{label}{source.suffix}"
-        self._blobs.commit(key, source)  # stage the new file before anything is replaced
+        self._blobs.put_file(key, source)  # stage the new file before anything is replaced
         with self._session() as conn, conn.begin():
             old_keys = [k for k in conn.execute(select(resume.c.blob_key)).scalars() if k != key]
             conn.execute(delete(resume))

@@ -259,14 +259,33 @@ def test_blobs_write_commit_list_and_delete(blobs, tmp_path):
     assert actual == expected
 
 
-def test_blobs_commit_copies_a_file_from_elsewhere(blobs, tmp_path):
-    source = tmp_path / "made.pdf"
+def test_blobs_commit_publishes_a_file_made_inside_the_store(blobs):
+    source = blobs.write_target("applications/d/s/made.pdf")
     source.write_bytes(b"made")
 
     blobs.commit("applications/d/s/out.pdf", source)
 
     with blobs.local_path("applications/d/s/out.pdf") as path:
         assert path.read_bytes() == b"made"
+
+
+def test_local_commit_leaves_a_file_outside_its_folder_alone(tmp_path, caplog):
+    sandbox = tmp_path / "sandbox"
+    sandbox.mkdir()
+    source = sandbox / "out.pdf"
+    source.write_bytes(b"made")
+    local = LocalBlobs()
+
+    with caplog.at_level("DEBUG", logger="callback.repositories.adapters.blob_local"):
+        local.commit("applications/d/s/out.pdf", source)
+
+    actual = (local.exists("applications/d/s/out.pdf"), source.read_bytes(), caplog.messages)
+    expected = (
+        False,
+        b"made",
+        [f"not copying {source}: outside the applications folder, so it stays where it is"],
+    )
+    assert actual == expected
 
 
 @pytest.mark.parametrize(

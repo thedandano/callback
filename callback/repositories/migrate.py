@@ -27,12 +27,14 @@ from pathlib import Path
 from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
+from sqlalchemy import Engine, inspect, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from callback.config import paths
 from callback.config.logging import log
 from callback.repositories import profile_copy, resumes, story_migration
 from callback.repositories.adapters.blob_local import LocalBlobs
+from callback.repositories.adapters.ledger_sql import storage_error
 from callback.repositories.ledger_schema import sqlite_engine
 from callback.repositories.ports import StorageSchemaNewer, StorageUnavailable
 from callback.repositories.profile_copy import MigrationDataError
@@ -242,16 +244,35 @@ def _legacy_files() -> tuple[tuple[str, int], ...]:
     return tuple(sorted(found))
 
 
+def refuse_newer_schema(revision: str | None, where: str) -> None:
+    """Raise `StorageSchemaNewer` when `revision` is one this callback does not know."""
+    if revision is not None and revision not in _known_revisions():
+        raise StorageSchemaNewer(
+            f"{where} was migrated to schema {revision} by a newer callback "
+            f"(this one knows up to {head_revision()}). Upgrade callback on this machine."
+        )
+
+
+def read_remote_revision(engine: Engine) -> str | None:
+    """The Alembic revision stamped in a remote database, or None when it has none.
+
+    Raises `StorageUnavailable` when the server cannot be reached.
+    """
+    try:
+        with engine.connect() as conn:
+            if not inspect(conn).has_table("alembic_version"):
+                return None
+            return conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
+    except SQLAlchemyError as exc:
+        raise storage_error(exc) from exc
+
+
 def detect() -> Detection:
     """Read the layout and schema stamp. Writes nothing; raises `StorageSchemaNewer` if too new."""
     ledger = paths.ledger_path()
     present = ledger.is_file()
     tables_present, revision, migrated_at = _read_stamps(ledger) if present else (False, None, None)
-    if revision is not None and revision not in _known_revisions():
-        raise StorageSchemaNewer(
-            f"{ledger} was migrated to schema {revision} by a newer callback "
-            f"(this one knows up to {head_revision()}). Upgrade callback on this machine."
-        )
+    refuse_newer_schema(revision, str(ledger))
     return Detection(
         ledger_present=present,
         tables_present=tables_present,

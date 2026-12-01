@@ -4,14 +4,13 @@ import json
 import logging
 from datetime import UTC, datetime
 
-from callback.config import paths
-from callback.config.observability import trace_node
+from callback.config.observability import record_decision, trace_node
 from callback.graphs.node_log import log_enter
 from callback.models.ledger import RunRecord
 from callback.models.section_map import SectionMap
 from callback.models.state import ApplyState
 from callback.repositories.ports import StorageError
-from callback.repositories.storage import get_storage
+from callback.repositories.storage import get_storage, ledger_location, storage_mode_label
 from callback.services import scorer
 from callback.services.section_text import sections_to_text
 
@@ -30,6 +29,7 @@ def _resolve_tailored_text(state: ApplyState) -> str:
 def finalize(state: ApplyState) -> dict:
     """Record the finished run in the ledger (one row per session; a retry overwrites it)."""
     log_enter(logger, "finalize", state)
+    record_decision("storage_mode", storage_mode_label())
 
     finalized_at = datetime.now(UTC).isoformat()
     try:
@@ -63,7 +63,7 @@ def finalize(state: ApplyState) -> dict:
                 {
                     "node": "finalize",
                     "session_id": state.session_id,
-                    "ledger_path": str(paths.ledger_path()),
+                    "ledger_path": ledger_location(),
                     "error": str(exc),
                 }
             )

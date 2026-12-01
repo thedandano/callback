@@ -269,7 +269,7 @@ uv tool uninstall callback      # remove the tool
 
 Adding `--purge` to the first step also deletes `~/.local/share/callback/`, which holds your
 PDFs and the ledger, along with `~/.local/state/callback/` for logs. Session databases live in the temp folder, not there.
-You can't undo that.
+You can't undo that. Remote data (your database and bucket) is never touched; drop it with your provider.
 
 ---
 
