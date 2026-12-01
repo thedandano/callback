@@ -1,4 +1,4 @@
-.PHONY: install build check test-unit test-integration fmt lint type imports clean
+.PHONY: install build check test-unit test-integration test-remote fmt lint type imports clean
 
 BUILD_VERSION ?= $(shell scripts/build-version.sh)
 
@@ -24,6 +24,10 @@ test-unit:
 
 test-integration:
 	uv run pytest tests/ -m integration
+
+test-remote:
+	docker compose -f docker/storage.yml up -d --wait
+	uv run pytest -m integration
 
 fmt:
 	uv run ruff format .
