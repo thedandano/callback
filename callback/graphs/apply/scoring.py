@@ -1,6 +1,59 @@
 """Scoring helper shared by the score_initial and score_final nodes."""
 
-from callback.services import scorer
+import dataclasses
+import hashlib
+import inspect
+import json
+import logging
+from functools import lru_cache
+
+from callback.services import host_protocols, scorer
+
+logger = logging.getLogger("callback.apply_nodes")
+
+# The only keyword fields the scorer reads; other fields (key_responsibilities) are not inputs.
+_SCORED_KEYWORD_FIELDS = (
+    "required",
+    "preferred",
+    "required_any",
+    "preferred_any",
+    "required_years",
+)
+# Recorded for provenance, but never a reason to say the comparison is unfair.
+PROVENANCE_ONLY_FIELDS = ("text_sha256", "protocol_sha256")
+
+
+def canonical_sha256(value: object) -> str:
+    """SHA-256 of canonical JSON (sorted keys), so equal inputs always hash equal."""
+    payload = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+@lru_cache(maxsize=1)
+def _scorer_sha256() -> str:
+    try:
+        source = inspect.getsource(scorer)
+    except OSError as exc:
+        logger.warning(
+            "scorer source unavailable (%s); scorer_sha256 fell back to the engine version only",
+            exc,
+        )
+        source = ""
+    return canonical_sha256({"version": scorer.SCORING_ENGINE_VERSION, "source": source})
+
+
+def input_identity(text: str, keywords: dict, candidate_years: float | None) -> dict:
+    """Hashes of everything that produced a score, so two scores can be compared fairly."""
+    return {
+        "text_sha256": canonical_sha256(text),
+        "keywords_sha256": canonical_sha256({k: keywords.get(k) for k in _SCORED_KEYWORD_FIELDS}),
+        "config_sha256": canonical_sha256(dataclasses.asdict(scorer.DEFAULT_SCORING_CONFIG)),
+        "protocol_sha256": canonical_sha256(
+            [host_protocols.EXTRACTION_PROTOCOL, host_protocols.RESPONSIBILITIES_PROTOCOL]
+        ),
+        "scorer_sha256": _scorer_sha256(),
+        "candidate_years": candidate_years,
+    }
 
 
 def run_score(
@@ -55,4 +108,5 @@ def run_score(
         ],
         "ats_input_suspect": r.breakdown.ats_input_suspect,
         "scoring_engine_version": scorer.SCORING_ENGINE_VERSION,
+        "input_identity": input_identity(text, keywords, candidate_years),
     }

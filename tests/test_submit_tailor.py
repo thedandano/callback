@@ -405,6 +405,7 @@ def test_submit_tailor_no_coverage_retry_clears_stale_render_outputs(tmp_path, m
 
     run = _ledger_run(second)
     expected_scores = {
+        "input_identity": run["scores"]["initial"]["input_identity"],
         "total": 59.01960784313725,
         "keyword_match": 27.5,
         "required_coverage": 50.0,
@@ -480,6 +481,7 @@ def test_submit_tailor_no_coverage_retry_clears_stale_render_outputs(tmp_path, m
                 "readability": 0.0,
             },
             "scoring_engine_version": "v2",
+            "replay": run["scores"]["replay"],
         },
         "uncovered_skills": [],
         "outcome": {"no_coverage": True, "reason": "no wiki stories cover required keywords"},

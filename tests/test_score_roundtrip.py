@@ -1,5 +1,6 @@
 """Tests for score delta computation and finalize ledger record (M3)."""
 
+import dataclasses
 import json
 import re
 from contextlib import closing
@@ -11,10 +12,20 @@ from callback.models.section_map import EducationEntry, ExperienceEntry, Section
 from callback.models.state import ApplyState
 from callback.models.tailored_resume import TailoredResume
 from callback.repositories import ledger
-from callback.services.scorer import ATS_SECTION_PATTERNS
+from callback.services.scorer import ATS_SECTION_PATTERNS, DEFAULT_SCORING_CONFIG
 from callback.services.section_text import sections_to_text
 
+_IDENTITY = {
+    "text_sha256": "t",
+    "keywords_sha256": "k",
+    "config_sha256": "c",
+    "protocol_sha256": "p",
+    "scorer_sha256": "s",
+    "candidate_years": None,
+}
+
 _SCORE_INITIAL = {
+    "input_identity": _IDENTITY,
     "total": 35.0,
     "keyword_match": 0.0,
     "experience_fit": 25.0,
@@ -28,6 +39,7 @@ _SCORE_INITIAL = {
 }
 
 _SCORE_FINAL = {
+    "input_identity": _IDENTITY,
     "total": 52.5,
     "keyword_match": 17.5,
     "experience_fit": 25.0,
@@ -203,6 +215,15 @@ def test_finalize_ledger_includes_scores_delta(tmp_path, monkeypatch):
             "final": _SCORE_FINAL,
             "delta": _DELTA,
             "scoring_engine_version": "v2",
+            "replay": {
+                "parsed_initial": "original resume text",
+                "parsed_final": "tailored pdf text",
+                "sections": None,
+                "tailored_sections": None,
+                "candidate_years": None,
+                "scoring_config": dataclasses.asdict(DEFAULT_SCORING_CONFIG),
+                "report": {"notes": []},
+            },
         },
         "outcome": {"no_coverage": False, "reason": None},
     }
@@ -226,6 +247,15 @@ def test_finalize_ledger_scoring_engine_version(tmp_path, monkeypatch):
         "final": _SCORE_FINAL,
         "delta": _DELTA,
         "scoring_engine_version": "v2",
+        "replay": {
+            "parsed_initial": "text",
+            "parsed_final": "text",
+            "sections": None,
+            "tailored_sections": None,
+            "candidate_years": None,
+            "scoring_config": dataclasses.asdict(DEFAULT_SCORING_CONFIG),
+            "report": {"notes": []},
+        },
     }
 
 
@@ -287,6 +317,15 @@ def test_finalize_ledger_outcome_field(tmp_path, monkeypatch):
             "final": _SCORE_INITIAL,
             "delta": {},
             "scoring_engine_version": "v2",
+            "replay": {
+                "parsed_initial": "text",
+                "parsed_final": None,
+                "sections": None,
+                "tailored_sections": None,
+                "candidate_years": None,
+                "scoring_config": dataclasses.asdict(DEFAULT_SCORING_CONFIG),
+                "report": {"notes": []},
+            },
         },
     }
 

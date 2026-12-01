@@ -1,5 +1,6 @@
 """Apply node: record the finished run in the ledger."""
 
+import dataclasses
 import json
 import logging
 from datetime import UTC, datetime
@@ -23,6 +24,19 @@ def _resolve_tailored_text(state: ApplyState) -> str:
         section_map = SectionMap.model_validate(state.tailored_sections)
         return sections_to_text(section_map)
     return ""
+
+
+def _replay_inputs(state: ApplyState) -> dict:
+    """Everything needed to re-run the scorer and explain the before/after comparison."""
+    return {
+        "parsed_initial": state.parsed_initial,
+        "parsed_final": state.parsed_final,
+        "sections": state.sections,
+        "tailored_sections": state.tailored_sections,
+        "candidate_years": state.candidate_years,
+        "scoring_config": dataclasses.asdict(scorer.DEFAULT_SCORING_CONFIG),
+        "report": {"notes": (state.report or {}).get("notes", [])},
+    }
 
 
 @trace_node("apply", "finalize")
@@ -49,6 +63,7 @@ def finalize(state: ApplyState) -> dict:
                 "final": state.score_initial if state.no_coverage else state.score_final,
                 "delta": (state.report or {}).get("delta"),
                 "scoring_engine_version": scorer.SCORING_ENGINE_VERSION,
+                "replay": _replay_inputs(state),
             },
             uncovered_skills=state.uncovered_skills or [],
             outcome={
