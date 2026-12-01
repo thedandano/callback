@@ -562,7 +562,9 @@ covering tailor and compile. Nothing here is personal data.
 `scripts/run_evals.py` is the only code that calls a model: it shells out to
 `claude -p`, `codex exec`, or `hermes chat`, isolated with `--strict-mcp-config` and an empty
 `--mcp-config`, `--tools ""`, `--setting-sources ""`, and a scratch working
-directory for Claude (`--bare` is avoided because it disables keychain auth),
+directory for Claude (`--bare` is avoided because it disables keychain auth). Claude
+also runs at a pinned `--effort xhigh`, since `--setting-sources ""` drops the user's
+effort setting and the recorded baseline ran at xhigh,
 and `--ignore-user-config` for Codex (so `$CODEX_HOME/config.toml` — and any
 MCP servers or instructions it configures — can't leak into the run). Hermes uses
 `--safe-mode` to disable personal customizations but may retain built-in tools.

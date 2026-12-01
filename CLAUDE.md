@@ -165,6 +165,9 @@ uv run pytest -m local evals/                          # E1 + E2 checks over the
 - `CALLBACK_DATABASE_URL`, `CALLBACK_BLOB_BUCKET`, `CALLBACK_BLOB_PREFIX`, `CALLBACK_S3_ENDPOINT`, `CALLBACK_S3_ACCESS_KEY_ID`, `CALLBACK_S3_SECRET_ACCESS_KEY`: the remote settings. `callback config storage remote` writes them to `env.json` (mode 0600, hidden prompts for the three secrets). Remote mode refuses to start if `env.json` has group or other permissions (`storage_config_unsafe`).
 - `CALLBACK_FETCH_PAGE_TIMEOUT_MS`: Override the Playwright page-load timeout in milliseconds. Default: `30000`.
 - `CALLBACK_FETCH_OUTER_TIMEOUT_S`: Override the outer fetch timeout in seconds. Default: `35`.
+- `CALLBACK_FETCH_SETTLE_BUDGET_S`: Upper bound in seconds on waiting for late-loading page content. Default: `8`.
+- `LOG_LEVEL`: Server log level.
+- `CALLBACK_LOG_PATH`: Override the server log file path.
 - `CALLBACK_TRACE_BACKEND`: Optional tracing backend. Set to `langsmith` to enable LangSmith tracing.
 - `LANGSMITH_TRACING`: Must be `true` when `CALLBACK_TRACE_BACKEND=langsmith`.
 - `LANGSMITH_ENDPOINT`: LangSmith API endpoint. Defaults to `https://api.smith.langchain.com`.
@@ -405,7 +408,7 @@ jd_fetch → keywords_accept → parse_initial → score_initial → tailor → 
 ```
 
 Errors in `tailor`, `render`, `parse_final`, or `finalize` route back to the `tailor` interrupt; `submit_tailor` returns `pipeline_error` with `retriable: true` and may be called again with the same session to retry.
-`jd_fetch` loads the page with Playwright (Chrome user agent, `domcontentloaded` plus a 2.5 s settle), extracts markdown with trafilatura, falls back to body text when the extraction is thin (and rejects a page that is still under 1,200 characters as `fetch_thin`), and caps `jd_text` at 16,000 characters (about 4,000 tokens), logging `fetch_oversized`.
+`jd_fetch` loads the page with Playwright (Chrome user agent, `domcontentloaded` plus a content-aware settle — body text polled until stable after a ~2.5 s minimum window, or the settle budget elapses), extracts markdown with trafilatura, falls back to body text when the extraction is thin (and rejects a page that is still under 1,200 characters as `fetch_thin`), and caps `jd_text` at 16,000 characters (about 4,000 tokens), logging `fetch_oversized`.
 
 Checkpointer DB: `<temp folder>/callback-<uid>/apply-sessions.db` (`paths.apply_db_path()`; the temp folder is `tempfile.gettempdir()`). Sessions idle more than 24 h are deleted when the DB is opened.
 State schema: `ApplyState` in `models/state.py` (single Pydantic model — entire graph state).
@@ -480,11 +483,14 @@ is committed under `evals/{extract,tailor,compile}/`: public job postings for
 extract, and two invented profiles — Jane Doe and the larger Morgan Reyes —
 covering tailor and compile. Nothing here is personal data.
 `scripts/run_evals.py` is the only code that calls a model: it shells out to
-`claude -p` or `codex exec`, isolated with `--strict-mcp-config` and an empty
+`claude -p`, `codex exec`, or `hermes chat`, or calls Ollama / llama.cpp over loopback
+HTTP (those two require `--model`). Claude is isolated with `--strict-mcp-config` and an empty
 `--mcp-config`, `--tools ""`, `--setting-sources ""`, and a scratch working
-directory for Claude (`--bare` is avoided because it disables keychain auth),
-and `--ignore-user-config` for Codex (so `$CODEX_HOME/config.toml` — and any
-MCP servers or instructions it configures — can't leak into the run); it saves
+directory (`--bare` is avoided because it disables keychain auth), and runs at a pinned
+`--effort xhigh` (`--setting-sources ""` drops the user's effort setting, and the recorded
+baseline ran at xhigh). Codex gets `--ignore-user-config` (so `$CODEX_HOME/config.toml` — and any
+MCP servers or instructions it configures — can't leak into the run); Hermes gets
+`--safe-mode`. The runner saves
 the reply next to the fixture (`<board>.host.json`, `<case>/host.json`), runs
 the checks, prints one table, and records the run as a LangSmith experiment
 named `<commit>-<host>-<model>` when `LANGSMITH_API_KEY` is set. CI never
