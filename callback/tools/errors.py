@@ -1,12 +1,13 @@
 """Error envelopes for session-store and unexpected failures."""
 
 import sqlite3
+import sys
 from collections.abc import Callable
 from typing import Any
 
 from callback.config.logging import log_exception
 from callback.models.envelope import err
-from callback.repositories.ports import StorageError
+from callback.repositories.ports import StorageError, StorageUnavailable
 
 
 def graph_or_err(factory: Callable[[], Any], session_id: str | None) -> tuple[Any, dict | None]:
@@ -35,8 +36,31 @@ def graph_or_err(factory: Callable[[], Any], session_id: str | None) -> tuple[An
         )
 
 
+def storage_unavailable_error(exc: StorageUnavailable, session_id: str | None = None) -> dict:
+    """The reply for a remote database or bucket that cannot be reached: retriable, and the data
+    is never read from or written to a local copy instead."""
+    log_exception({"event": "storage_unavailable", "error": str(exc), "session_id": session_id})
+    return err(
+        stage="storage",
+        code="storage_unavailable",
+        message=f"remote storage is unreachable: {exc}",
+        session_id=session_id,
+        retriable=True,
+        host_action=(
+            "Tell the user the storage is unreachable, then retry the same call "
+            "(same session_id) shortly."
+        ),
+    )
+
+
 def unexpected_error(stage: str, session_id: str) -> dict:
-    """Log the active exception with traceback and return an unexpected_error envelope."""
+    """Log the active exception with traceback and return an unexpected_error envelope.
+
+    An unreachable store is not unexpected: it gets the retriable `storage_unavailable` reply.
+    """
+    active = sys.exception()
+    if isinstance(active, StorageUnavailable):
+        return storage_unavailable_error(active, session_id)
     log_exception({"tool": stage, "session_id": session_id, "event": "unexpected_error"})
     return err(
         stage=stage,

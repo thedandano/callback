@@ -13,18 +13,23 @@ from contextlib import closing, contextmanager
 
 import psycopg
 from sqlalchemy import Connection, Engine
-from sqlalchemy.exc import DBAPIError, SQLAlchemyError
+from sqlalchemy.exc import DBAPIError, DisconnectionError, SQLAlchemyError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
 from callback.models.ledger import JobFields, JobNameMatch, RecordedPdf, RunRecord, StatusUpdate
 from callback.repositories import ledger
 from callback.repositories.ports import StorageError, StorageUnavailable
 
+_UNREACHABLE = (psycopg.OperationalError, psycopg.InterfaceError)
+
 
 def storage_error(exc: sqlite3.Error | SQLAlchemyError) -> StorageError:
     """The domain error for a driver error: the driver's message, or Unavailable when the
-    Postgres server cannot be reached."""
+    Postgres server cannot be reached (refused, timed out, dropped, statement cut off)."""
+    if isinstance(exc, DisconnectionError | PoolTimeoutError):
+        return StorageUnavailable(str(exc))
     cause = exc.orig if isinstance(exc, DBAPIError) and exc.orig is not None else exc
-    if isinstance(cause, psycopg.OperationalError):
+    if isinstance(cause, _UNREACHABLE):
         return StorageUnavailable(str(cause))
     return StorageError(str(cause))
 

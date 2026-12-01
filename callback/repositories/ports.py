@@ -35,6 +35,14 @@ class StorageMigratedRestart(StorageError):  # noqa: N818 - name fixed by the de
     """The profile moved into the database while this process ran; restart it (review B4)."""
 
 
+class StorageNotConfigured(StorageError):  # noqa: N818 - name fixed by the design doc
+    """Remote storage is on but its settings are missing or invalid."""
+
+
+class StorageConfigUnsafe(StorageError):  # noqa: N818 - name fixed by the design doc
+    """Remote storage is on but the settings file can be read by other users."""
+
+
 class BlobKeyError(ValueError):
     """A blob key is absolute, escapes its namespace, or names an unknown namespace."""
 

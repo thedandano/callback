@@ -13,11 +13,14 @@ from typing import Any
 from callback.config.logging import log
 from callback.models.envelope import Notice, err
 from callback.repositories.ports import (
+    StorageConfigUnsafe,
     StorageMigratedRestart,
+    StorageNotConfigured,
     StorageSchemaNewer,
     StorageUnavailable,
 )
 from callback.repositories.storage import get_storage
+from callback.tools.errors import storage_unavailable_error
 
 
 def _schema_newer_error(exc: StorageSchemaNewer) -> dict:
@@ -40,6 +43,26 @@ def _migrated_restart_error(exc: StorageMigratedRestart) -> dict:
     )
 
 
+def _not_configured_error(exc: StorageNotConfigured) -> dict:
+    return err(
+        stage="storage",
+        code="storage_not_configured",
+        message=str(exc),
+        retriable=False,
+        host_action="Tell the user to run `callback config storage remote`, then restart callback.",
+    )
+
+
+def _config_unsafe_error(exc: StorageConfigUnsafe) -> dict:
+    return err(
+        stage="storage",
+        code="storage_config_unsafe",
+        message=str(exc),
+        retriable=False,
+        host_action="Tell the user to make their callback settings file private, then restart.",
+    )
+
+
 def _check() -> tuple[list[Notice], dict | None]:
     """Return (notices, refusal). A refusal means this process is stale: the database is newer
     than this callback, or the profile moved into the database after the server started."""
@@ -49,6 +72,10 @@ def _check() -> tuple[list[Notice], dict | None]:
         return [], _schema_newer_error(exc)
     except StorageMigratedRestart as exc:
         return [], _migrated_restart_error(exc)
+    except StorageNotConfigured as exc:
+        return [], _not_configured_error(exc)
+    except StorageConfigUnsafe as exc:
+        return [], _config_unsafe_error(exc)
     except (StorageUnavailable, OSError, RuntimeError) as exc:
         # RuntimeError: `Path.home()` fails without a home directory.
         # The tool reports its own storage error; a notice check must not hide the real reply.
@@ -63,31 +90,45 @@ def _attach(reply: Any, notices: list[Notice]) -> Any:
     return {**reply, "notices": [*reply.get("notices", []), *(n.model_dump() for n in notices)]}
 
 
+def _wrap_async(fn: Callable, refusal: Callable[[], dict | None]) -> Callable:
+    @functools.wraps(fn)
+    async def wrapper(*args: Any, **kwargs: Any) -> Any:
+        if (blocked := refusal()) is not None:
+            return blocked
+        try:
+            return _attach(await fn(*args, **kwargs), _check()[0])
+        except StorageUnavailable as exc:
+            return storage_unavailable_error(exc)
+
+    return wrapper
+
+
+def _wrap_sync(fn: Callable, refusal: Callable[[], dict | None]) -> Callable:
+    @functools.wraps(fn)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        if (blocked := refusal()) is not None:
+            return blocked
+        try:
+            return _attach(fn(*args, **kwargs), _check()[0])
+        except StorageUnavailable as exc:
+            return storage_unavailable_error(exc)
+
+    return wrapper
+
+
 def with_storage_notices(fn: Callable, *, guard: bool = True) -> Callable:
     """Wrap a tool so its reply carries storage notices.
 
     With `guard`, a database written by a newer callback refuses the call with
-    `storage_schema_newer`. Tools that never touch storage (`check_update`) pass `guard=False`
-    so the user can still learn that an upgrade exists.
+    `storage_schema_newer`, and a remote mode that is not set up (or whose settings file is
+    readable by others) refuses it too. A tool that lets an unreachable remote store escape gets
+    the retriable `storage_unavailable` reply; nothing falls back to local data. Tools that never
+    touch storage (`check_update`) pass `guard=False` so the user can still learn that an
+    upgrade exists.
     """
 
     def refusal() -> dict | None:
         return _check()[1] if guard else None
 
-    if inspect.iscoroutinefunction(fn):
-
-        @functools.wraps(fn)
-        async def async_wrapper(*args: Any, **kwargs: Any) -> Any:
-            if (blocked := refusal()) is not None:
-                return blocked
-            return _attach(await fn(*args, **kwargs), _check()[0])
-
-        return async_wrapper
-
-    @functools.wraps(fn)
-    def wrapper(*args: Any, **kwargs: Any) -> Any:
-        if (blocked := refusal()) is not None:
-            return blocked
-        return _attach(fn(*args, **kwargs), _check()[0])
-
-    return wrapper
+    wrap = _wrap_async if inspect.iscoroutinefunction(fn) else _wrap_sync
+    return wrap(fn, refusal)
