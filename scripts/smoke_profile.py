@@ -10,6 +10,8 @@ import traceback
 # Add current directory to path for running via uv
 sys.path.insert(0, os.getcwd())
 
+from _smoke_guard import require_scratch
+
 from callback.config import settings
 from callback.config.logging import configure_logging
 from callback.tools.compile_profile import compile_profile
@@ -33,6 +35,7 @@ Terraform, AWS, GitHub Actions, Python
 def main():
     # Same bootstrap callback.server runs on import: env.json first, then logging.
     settings.apply_env_file()
+    require_scratch()
     configure_logging(os.environ.get("CALLBACK_LOG_PATH"))
     try:
         with tempfile.NamedTemporaryFile(
@@ -66,8 +69,8 @@ def main():
         )
         print("create_story response:", json.dumps(r3, indent=2))
         assert r3["status"] == "ok", f"Expected status='ok', got {r3['status']}"
-        assert r3.get("next_action") == "compile_profile"
-        assert r3["data"]["needs_compile"] is True
+        assert r3["data"]["needs_compile"] is False  # recompiled in the same call
+        assert "compiled_profile" in r3["data"]
 
         print("\nSMOKE OK: profile tools executed end-to-end")
         return 0

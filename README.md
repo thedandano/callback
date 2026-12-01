@@ -188,9 +188,114 @@ callback makes three kinds of outbound network calls. It fetches the job posting
 
 Scoring, parsing, and PDF rendering all happen on your machine. callback never calls an AI model itself.
 
+If you turn on remote storage (below), callback also talks to the Postgres database and the S3-compatible bucket that you configured, and nowhere else. Your resume, stories, ledger and PDFs are stored there.
+
 The part worth understanding: callback hands your resume sections to your MCP client so that client's model can write the tailored bullets. If you're using a cloud assistant, your resume content goes to that provider under their terms, the same as if you'd pasted it into the chat window. That's how the tool works, and you should know it before you point it at your resume.
 
-Your profile, applications, and history live in `~/.local/share/callback/`.
+By default your profile, applications, and history live in `~/.local/share/callback/`. To use the same data from more than one machine, see [Storage and several machines](#storage-and-several-machines).
+
+---
+
+## Storage and several machines
+
+By default everything stays on one machine. If you work from more than one, you can keep your
+profile, ledger and PDFs in storage you host yourself:
+
+- **Local** (default): files and a SQLite ledger under `~/.local/share/callback/`.
+- **Remote**: a Postgres database (profile and ledger) plus an S3-compatible bucket (resumes and
+  PDFs). Use your own server, Neon or Supabase for Postgres, and R2, S3 or MinIO for the bucket.
+  `docker/storage.yml` starts Postgres 17 and MinIO on your machine for a trial. Its passwords
+  are throwaway; do not use it for real data.
+
+If the remote is down, callback says so and stops. It never quietly writes to a local copy.
+
+### Upgrade, then switch
+
+1. **Upgrade callback on every machine first** (`callback update`). A callback from before this
+   change does not know about remote mode.
+2. **Move your old files into the database** (once per machine). Nothing runs on its own.
+   ```bash
+   callback migrate --dry-run     # show the plan, change nothing
+   callback migrate               # back up, copy, check, then rename the old files
+   ```
+   This writes a backup tarball to `~/.local/share/callback/backups/`, copies your profile into
+   the ledger database, checks every page, and renames the old files to `<name>.migrated-<time>`.
+3. **First machine, to remote.** Create the bucket in your provider first. callback does not.
+   ```bash
+   callback config storage remote          # saves the settings; asks for the password and keys (hidden)
+   callback migrate --to remote --dry-run
+   callback migrate --to remote
+   ```
+   It copies rows, resumes and every PDF it can find, checks each copy, and only then switches
+   the mode to remote. Nothing is deleted locally. Restart your MCP client afterwards.
+4. **Other machines.** Run `callback config storage remote` with the same settings, then
+   `callback migrate` (it must run before a merge, even on a machine with no data). Add the
+   machine's own jobs and stories with `callback migrate --merge-into remote --dry-run`, then
+   without `--dry-run`. Clashing story ids are renumbered and listed in the report. After a
+   verified merge it switches the mode to remote itself. Restart your client.
+5. **Back to local:** `callback migrate --to local`.
+
+`callback config storage` writes `~/.config/callback/env.json` with mode 0600. In remote mode
+callback refuses to start if that file has any group or other permission. The settings are
+`CALLBACK_STORAGE`, `CALLBACK_DATABASE_URL`, `CALLBACK_BLOB_BUCKET`, `CALLBACK_BLOB_PREFIX`,
+`CALLBACK_S3_ENDPOINT`, `CALLBACK_S3_ACCESS_KEY_ID` and `CALLBACK_S3_SECRET_ACCESS_KEY`.
+`callback config status` shows the mode and schema (secrets masked).
+
+Your assistant can run the same moves through the `migrate_storage` tool. It always shows a plan
+first and needs a one-time token from that plan, and it asks you to confirm. It never asks for
+passwords or keys. You enter those in the terminal.
+
+### Get an older PDF on another machine
+
+```bash
+callback pdf pull <job_key|session_id>              # prints the path
+callback pdf pull <job_key|session_id> --to ~/Desktop
+```
+
+In remote mode it downloads the PDF from the bucket first.
+
+### Backups and undo
+
+Every migration writes `~/.local/share/callback/backups/pre-migrate-<time>.tar.gz` (owner-only)
+before it changes anything. It holds a snapshot of the ledger, the profile files and your original
+resumes. It does not hold application PDFs. If a migration or move fails, it tells you what it did, what
+it rolled back, the backup path and the next step.
+
+**Restoring the whole tarball rolls your ledger back to the moment of the backup.** Every job,
+run, status event and story recorded since is lost. Before restoring, export your ledger
+(`export_ledger`, in `jobs` and `events` modes) or copy `ledger.db` somewhere safe.
+
+- To go back to an older callback and keep your ledger, rename each `*.migrated-*` file back to
+  its old name. Stories you added after the migration live only in the database, so the old
+  version will not see them.
+- To stay migrated, do nothing. This is the normal path.
+- To restore fully from the tarball, stop callback and export first (`export_ledger`, in `jobs`
+  and `events` modes) so you keep a record of what was added since. Restore the whole tarball over
+  `~/.local/share/callback/` and delete the `*.migrated-*` files. This rolls your ledger back to the
+  migration time. Do not restore it without `ledger.db`: callback would keep using the profile in
+  the database and ignore the restored files.
+- To undo a move to remote, run `callback migrate --to local --dry-run`, then
+  `callback migrate --to local`, then restart your client. New jobs and stories went to the remote,
+  so this copies them back. The old local ledger is kept as `ledger.db.replaced-<time>`.
+  `callback config storage local` refuses while remote is active. Do not restore the tarball for
+  this.
+
+### What your assistant may tell you
+
+- *A storage migration is available* (`storage_migration_available`): you have not run
+  `callback migrate` yet. Nothing breaks. Run it when you are ready.
+- *Stories are waiting in accomplishments.json* (`legacy_stories_pending`): tailoring cannot see
+  them until `callback migrate` moves them.
+- *Restart callback* (`storage_migrated_restart`): a migration ran while your client was open.
+  Restart the client.
+- *Storage unavailable* (`storage_unavailable`): the database or bucket did not answer. Try again.
+- *Storage not configured* or *unsafe* (`storage_not_configured`, `storage_config_unsafe`): run
+  `callback config storage remote`, or `chmod 600 ~/.config/callback/env.json`.
+- *Schema newer* (`storage_schema_newer`): another machine already upgraded the database. Run
+  `callback update` here.
+- *Remote schema older* (`storage_migration_required`): run `callback migrate --to remote`.
+- `migration_confirm_required`: the assistant must run a dry run and show you the plan again.
+- `storage_error`: something else failed. The message says what.
 
 ---
 
@@ -268,7 +373,7 @@ uv tool uninstall callback      # remove the tool
 ```
 
 Adding `--purge` to the first step also deletes `~/.local/share/callback/`, which holds your
-PDFs and the ledger, along with `~/.local/state/callback/` for logs. Session databases live in the temp folder, not there.
+PDFs, the ledger and `backups/`, along with `~/.local/state/callback/` for logs. Session databases live in the temp folder, not there.
 You can't undo that. Remote data (your database and bucket) is never touched; drop it with your provider.
 
 ---
@@ -314,6 +419,7 @@ own flow.
 | `find_job` | Check whether a job is already in the ledger, its stored URL, latest status, `ever_applied`, and score totals (dedupe). |
 | `record_status` | Add a status (Applied, Rejected, ...) to a job in the ledger; never overwrites history. A non-http(s) `url`, like a recruiter thread, goes into the note. |
 | `export_ledger` | Write the ledger as CSV to an absolute path: one row per job (latest status and scores), with `mode="events"` one row per status event with its own date, or with `mode="contacts"` only the EDD-reportable events (notes starting `Contact method:`, statuses starting `Applied` or `Already applied`). |
+| `migrate_storage` | Move your data: old profile files into the database, to or from remote storage, or merge a second machine into a shared remote. Dry run first, then a one-time confirm token. Never takes secrets. |
 
 The client owns keyword extraction and tailoring judgment. callback owns state, validation,
 scoring, rendering, and archival. The full handoff protocol is in

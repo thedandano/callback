@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Smoke test for the apply MCP handoff tools.
 
-Pass a job URL as the first argument to exercise the fetcher.
+Pass --scratch (and scratch XDG_* folders; see _smoke_guard.py), and optionally a job URL
+to exercise the fetcher.
 """
 
 import json
@@ -9,18 +10,17 @@ import os
 import shutil
 import sys
 import tempfile
-from contextlib import closing
 from pathlib import Path
 
 # Add current directory to path for running via uv
 sys.path.insert(0, os.getcwd())
 
-from callback.config import paths, settings
+from _smoke_guard import require_scratch
+
+from callback.config import settings
 from callback.config.logging import configure_logging
 from callback.models.section_map import ContactInfo, ExperienceEntry, SectionMap, SkillsSection
-from callback.repositories import ledger
-from callback.repositories.resumes import save_resume
-from callback.repositories.wiki import WikiStore
+from callback.repositories.storage import get_storage
 from callback.services.host_protocols import EXTRACTION_PROTOCOL
 from callback.services.jd_fetcher import MIN_MARKDOWN_CHARS
 from callback.tools.load_jd import load_jd
@@ -60,12 +60,15 @@ def _load_phase(jd_url: str | None, jd_text: str) -> dict:
 def main():
     # Same bootstrap callback.server runs on import: env.json first, then logging.
     settings.apply_env_file()
+    require_scratch()
     configure_logging(os.environ.get("CALLBACK_LOG_PATH"))
-    jd_url = sys.argv[1] if len(sys.argv) > 1 else None
+    urls = [arg for arg in sys.argv[1:] if not arg.startswith("--")]
+    jd_url = urls[0] if urls else None
 
     # Run under isolated data and state roots so the temp resume is the only one
     # registered and nothing here touches the real wiki, ledger, or session
-    # checkpoint DBs (callback.config.paths).
+    # checkpoint DBs (callback.config.paths). The guard above
+    # has already required scratch settings, so a remote run never reaches real data.
     data_root = tempfile.mkdtemp(prefix="callback-smoke-")
     state_root = tempfile.mkdtemp(prefix="callback-smoke-state-")
     os.environ["XDG_DATA_HOME"] = data_root
@@ -95,9 +98,11 @@ def main():
             ),
         ],
     )
-    WikiStore().write_page(resume_label, "sections.json", section_map.model_dump_json())
-    WikiStore().write_index(resume_label, "# Profile\n\n## Skills\n- Python\n- Go\n")
-    save_resume(resume_label, resume_path)
+    # Seed through the storage ports so the same script runs in local and in remote mode.
+    storage = get_storage()
+    storage.profile.write_page(resume_label, "sections.json", section_map.model_dump_json())
+    storage.profile.write_index(resume_label, "# Profile\n\n## Skills\n- Python\n- Go\n")
+    storage.profile.replace_resume(resume_label, resume_path)
 
     try:
         # Phase 1: load_jd
@@ -132,19 +137,14 @@ def main():
         assert tailored["data"]["score_final"] is not None, "score_final missing"
         assert "total" in tailored["data"]["score_final"], "score_final missing total"
 
-        # Phase 4: read the score delta from the ledger
-        with closing(ledger.connect()) as conn:
-            row = conn.exec_driver_sql(
-                "SELECT json_extract(scores, '$.delta') FROM runs WHERE session_id = ?",
-                (session_id,),
-            ).fetchone()
-        assert row is not None, f"run not recorded in ledger {paths.ledger_path()}"
-        delta = json.loads(row[0]) if row[0] else None
-        assert delta is not None, "scores.delta missing from ledger"
-        assert delta["keyword_match"] > 0, (
-            f"delta.keyword_match <= 0: {delta['keyword_match']}"
-            " — tailor did not improve keyword coverage"
+        # Phase 4: the run must be in the ledger, and tailoring must have raised the score
+        job = storage.ledger.find_job(url=None, company="ExampleCo", title="Python Engineer")
+        assert job["found"], f"run not recorded in the ledger: {job}"
+        before, after = job["score_before"], job["score_after"]
+        assert before is not None and after is not None and after > before, (
+            f"score did not improve: before={before} after={after}"
         )
+        delta = {"score_before": before, "score_after": after}
 
         phases = {"load_jd": loaded, "submit_keywords": submitted, "submit_tailor": tailored}
         print(json.dumps(phases, indent=2))
