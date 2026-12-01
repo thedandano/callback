@@ -145,6 +145,7 @@ uv run pytest -m local evals/                          # E1 + E2 checks over the
 - `XDG_STATE_HOME`: Moves the state root (server log) from `~/.local/state/callback` to `$XDG_STATE_HOME/callback`.
 - `XDG_CONFIG_HOME`: Moves the settings file from `~/.config/callback/env.json` to `$XDG_CONFIG_HOME/callback/env.json`.
 - `CALLBACK_APPS_DIR`: Override the root where application PDFs are written; each run gets `<root>/<YYYY-MM-DD>/<company-role-slug>/`. It moves only the PDFs, not the other data roots or the ledger. `submit_tailor`'s `output_dir` argument overrides it per call.
+- `CALLBACK_STORAGE`: `local` (default) or `remote`. Remote uses Postgres for the profile and ledger and an S3-compatible bucket for resumes and PDFs; it never falls back to local data when the remote is down (`storage_unavailable`, retriable). Set it with `callback config storage remote`, which also writes `CALLBACK_DATABASE_URL`, `CALLBACK_BLOB_BUCKET`, `CALLBACK_BLOB_PREFIX`, `CALLBACK_S3_ENDPOINT`, `CALLBACK_S3_ACCESS_KEY_ID` and `CALLBACK_S3_SECRET_ACCESS_KEY` to `env.json`. Remote mode refuses to start when `env.json` can be read by group or others (`storage_config_unsafe`).
 - `CALLBACK_FETCH_PAGE_TIMEOUT_MS`: Override the Playwright page-load timeout in milliseconds. Default: `30000`.
 - `CALLBACK_FETCH_OUTER_TIMEOUT_S`: Override the outer fetch timeout in seconds. Default: `35`.
 - `CALLBACK_TRACE_BACKEND`: Optional tracing backend. Set to `langsmith` to enable LangSmith tracing.

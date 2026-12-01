@@ -44,7 +44,7 @@ def test_storage_remote_prompts_for_secrets_and_warns(config_home):  # noqa: F81
         "CALLBACK_S3_ACCESS_KEY_ID": "AKIAKEY",
         "CALLBACK_S3_SECRET_ACCESS_KEY": "S3SECRET",
     }
-    assert "NOT active" in result.output
+    assert "turns on at the next restart" in result.output
     assert MODE() == 0o600
 
 
