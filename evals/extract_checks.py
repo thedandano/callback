@@ -29,8 +29,8 @@ preferred_coverage math can't see (one OR-group is one denominator entry no
 matter how many members it has). A host group that avoids both problems is
 allowed and only surfaces as a note in the check detail.
 
-Priority is checked per term: a term the host files only under the opposite side of the
-answer key (required vs preferred, flat or grouped) fails priority_match, because the
+Priority is checked per term: a term the host files on a side the answer key does not
+give it (required vs preferred, flat or grouped) fails priority_match, because the
 scorer weights the two sides differently (0.7 vs 0.3).
 
 Responsibilities are graded separately from scored terms. A responsibility
@@ -195,18 +195,18 @@ def _priority_sides(data: dict) -> dict[str, set[str]]:
 
 
 def _priority_check(host: dict, expected: dict) -> Check:
-    """A term on a different side than the answer key (and not also on the right one) is a
-    swap; the union-based recall checks cannot see it."""
+    """A term on a side the answer key does not give it is a swap (or a double-listing that
+    scores it 0.7 + 0.3); the union-based recall checks cannot see it."""
     expected_sides = _priority_sides(expected)
     swapped = sorted(
         term
         for term, sides in _priority_sides(host).items()
-        if term in expected_sides and not sides & expected_sides[term]
+        if term in expected_sides and not sides <= expected_sides[term]
     )
     return Check(
         "priority_match",
         not swapped,
-        "" if not swapped else f"required/preferred swapped versus expected: {swapped}",
+        "" if not swapped else f"required/preferred sides differ from expected: {swapped}",
     )
 
 

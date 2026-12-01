@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
+from callback.models.text_match import normalize_for_match
+
 Seniority = Literal["junior", "mid", "senior", "lead", "director"]
 SUPPORTED_SENIORITIES = {"junior", "mid", "senior", "lead", "director", "unspecified"}
 
@@ -51,7 +53,8 @@ def _reject_duplicate_units(flat_field: str, group_field: str, cleaned: dict) ->
         places += [(f"{group_field}[{index}]", term) for term in group]
     seen: dict[str, str] = {}
     for field_name, term in places:
-        key = term.casefold()
+        # Scorer's match key (dashes, "/" spacing, quotes); plurals are not folded.
+        key = normalize_for_match(term).casefold()
         if key in seen:
             raise JDDataError(
                 "invalid_jd",
