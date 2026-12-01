@@ -184,7 +184,7 @@ def test_render_redirects_to_output_dir(tmp_path, monkeypatch):
 
     assert result == {
         "pdf_path": expected_path,
-        "pdf_key": "applications/2026-10-12/acme-corp/Jane_Doe_Acme_Corp_Resume.pdf",
+        "pdf_key": None,  # local mode: nothing stored under the key
         "render_page_count": 1,
         "render_warnings": [],
     }

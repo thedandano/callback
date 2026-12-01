@@ -96,8 +96,9 @@ class S3Blobs:
         cached.parent.mkdir(parents=True, exist_ok=True)
         return cached
 
-    def commit(self, key: str, path: Path) -> None:
+    def commit(self, key: str, path: Path) -> bool:
         self.put_file(key, path)
+        return True
 
     def put_file(self, key: str, path: Path) -> None:
         object_key, _ = self._validated(key)

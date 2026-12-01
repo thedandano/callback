@@ -443,8 +443,9 @@ class _RecordingBlobs:
         target.parent.mkdir(parents=True, exist_ok=True)
         return target
 
-    def commit(self, key: str, path: Path) -> None:
+    def commit(self, key: str, path: Path) -> bool:
         self.committed.append((key, path))
+        return True
 
 
 @pytest.fixture

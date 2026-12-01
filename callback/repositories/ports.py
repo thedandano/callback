@@ -187,8 +187,9 @@ class BlobStore(Protocol):
         """Where to write `key`'s bytes locally (the final path for the local store)."""
         ...
 
-    def commit(self, key: str, path: Path) -> None:
-        """Publish the file at `path` as `key`. A no-op when `path` is already the target."""
+    def commit(self, key: str, path: Path) -> bool:
+        """Publish the file at `path` as `key`; True when the store now holds it under `key`
+        (already the target, or copied or uploaded), False when it left the file alone."""
         ...
 
     def put_file(self, key: str, path: Path) -> None: ...

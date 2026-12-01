@@ -48,7 +48,7 @@ def test_output_dir_redirects_without_a_second_copy(render_state, tmp_path):  # 
         "apps_exists": (tmp_path / "apps").exists(),
     } == {
         "writes": [str(out / "Jane_Doe_Acme_Resume.pdf")],
-        "pdf_key": KEY,
+        "pdf_key": None,  # local mode keeps a sandbox PDF where it was written: no blob
         "apps_exists": False,
     }
 
@@ -59,11 +59,11 @@ def test_failed_commit_returns_error_then_retry_succeeds(render_state, monkeypat
     real_commit = blobs.commit
     calls = {"n": 0}
 
-    def flaky_commit(key: str, path: Path) -> None:
+    def flaky_commit(key: str, path: Path) -> bool:
         calls["n"] += 1
         if calls["n"] == 1:
             raise StorageError("bucket unreachable")
-        real_commit(key, path)
+        return real_commit(key, path)
 
     monkeypatch.setattr(blobs, "commit", flaky_commit)
 

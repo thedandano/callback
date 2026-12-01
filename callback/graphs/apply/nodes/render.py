@@ -100,7 +100,7 @@ def render(state: ApplyState) -> dict:
     result = render_resume(state.tailored.model_dump(), output_path)
     if result["success"]:
         try:
-            blobs.commit(pdf_key, Path(output_path))
+            stored = blobs.commit(pdf_key, Path(output_path))
         except (StorageError, OSError) as exc:
             logger.error(
                 json.dumps(
@@ -120,7 +120,7 @@ def render(state: ApplyState) -> dict:
         )
         return {
             "pdf_path": output_path,
-            "pdf_key": pdf_key,
+            "pdf_key": pdf_key if stored else None,
             "render_page_count": result.get("page_count"),
             "render_warnings": result.get("warnings") or [],
             **_dated_dir_update(state, base_dir),

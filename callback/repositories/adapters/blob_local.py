@@ -54,20 +54,21 @@ class LocalBlobs:
         target.parent.mkdir(parents=True, exist_ok=True)
         return target
 
-    def commit(self, key: str, path: Path) -> None:
+    def commit(self, key: str, path: Path) -> bool:
         """Publish a finished file. Nothing to do when it already is the key's file, and a file
         outside the namespace folder (a sandbox output_dir) stays where it is: copying it into
-        the applications folder would be a second local copy."""
+        the applications folder would be a second local copy. Returns whether the key now exists."""
         namespace, _ = _split_key(key)
         resolved = path.resolve()
         if resolved == self._path(key).resolve():
-            return
+            return True
         if not resolved.is_relative_to(_NAMESPACE_ROOTS[namespace]().resolve()):
             logger.debug(
                 "not copying %s: outside the %s folder, so it stays where it is", path, namespace
             )
-            return
+            return False
         self.put_file(key, path)
+        return True
 
     def put_file(self, key: str, path: Path) -> None:
         target = self.write_target(key)
