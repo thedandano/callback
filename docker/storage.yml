@@ -1,0 +1,38 @@
+# LOCAL DEV ONLY: throwaway credentials, ports bound to 127.0.0.1. Never reuse these anywhere real.
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: callback
+      POSTGRES_PASSWORD: callback-dev-only
+      POSTGRES_DB: callback
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - callback-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U callback -d callback"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  minio:
+    image: cgr.dev/chainguard/minio@sha256:fdbc0d5b977a24ad86a8525f49c6bec64fe869742f92b9009957e67f80729ae4  # official minio/minio images are no longer published
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: callback-dev-only
+      MINIO_ROOT_PASSWORD: callback-dev-only
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - callback-minio:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  callback-pg:
+  callback-minio:

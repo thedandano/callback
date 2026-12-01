@@ -10,12 +10,46 @@ import json
 import logging
 import os
 import re
+import stat
 from collections.abc import MutableMapping
+from urllib.parse import urlsplit
 
 from callback.config import paths
 
 logger = logging.getLogger(__name__)
 ENV_NAME_RE = re.compile(r"^[A-Z_][A-Z0-9_]*$")
+ENV_FILE_MODE = 0o600
+MASK = "********"
+
+
+def env_file_is_private() -> bool:
+    """True when env.json is missing or no group/other permission bit is set."""
+    path = paths.env_file()
+    if not path.exists():
+        return True
+    return not stat.S_IMODE(path.stat().st_mode) & (stat.S_IRWXG | stat.S_IRWXO)
+
+
+def mask_database_url(url: str) -> str:
+    """Show scheme://user:***@host:port/path; fail closed to a full mask if unsure.
+
+    Query and fragment are dropped (they can carry password=/sslpassword=).
+    """
+    if "://" not in url:
+        return MASK  # keyword DSNs ("host=x password=y") and other non-URL forms
+    try:
+        parts = urlsplit(url)
+        host, port = parts.hostname, parts.port
+    except ValueError:
+        return MASK
+    if not host or ("@" in url and "@" not in parts.netloc):
+        return MASK
+    host = f"[{host}]" if ":" in host else host
+    userinfo = ""
+    if parts.username is not None:
+        userinfo = parts.username + (f":{MASK}" if parts.password is not None else "") + "@"
+    port_part = f":{port}" if port is not None else ""
+    return f"{parts.scheme}://{userinfo}{host}{port_part}{parts.path}"
 
 
 def read_env_file() -> dict[str, str]:
