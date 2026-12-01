@@ -42,6 +42,7 @@ def test_expected_as_host_output_passes_every_check():
         "term_recall": True,
         "term_precision": True,
         "groups_match": True,
+        "priority_match": True,
         "terms_are_jd_substrings": True,
         "required_years_exact": True,
         "title_exact": True,
@@ -222,7 +223,7 @@ def test_host_group_with_only_one_known_member_is_still_a_note():
     not evidence of collapsing two known-independent requirements, so it stays a permitted
     extra group, same as one built entirely from unknown terms."""
     case = {**EXPECTED, "required_any": []}
-    host_json = _host(required_any=[], preferred_any=[["Redis", "Kinesis"]], preferred=["Redis"])
+    host_json = _host(required_any=[], preferred_any=[["Redis", "Kinesis"]], preferred=[])
 
     checks = run_checks(host_json, case, JD + " Kinesis experience preferred.")
 
@@ -250,20 +251,6 @@ def test_host_group_sharing_a_real_group_member_still_fails_on_collapsed_terms()
             "[['aws', 'redis', 'terraform']]",
         )
     ]
-    assert actual == expected
-
-
-def test_repeated_group_member_does_not_double_count_as_overgrouped():
-    """A host group with a repeated member ("Redis" twice) only names ONE distinct known term -
-    a naive per-member sum would count it as two and wrongly fail this as collapsed-terms."""
-    case = {**EXPECTED, "required_any": []}
-    host_json = _host(required_any=[], preferred_any=[["Redis", "Redis"]], preferred=["Redis"])
-
-    checks = run_checks(host_json, case, JD)
-
-    actual = [c for c in checks if c.name == "groups_match"]
-
-    expected = [Check("groups_match", True, "extra host groups: [['redis', 'redis']]")]
     assert actual == expected
 
 
@@ -335,12 +322,6 @@ def test_repeated_group_member_does_not_double_count_as_overgrouped():
                 "host collapsed independent required/preferred terms into an OR-group: "
                 "[['aws', 'cassandra']]",
             ),
-        ),
-        (
-            ["Redis"],
-            [],
-            ["Redis", "Redis"],
-            Check("groups_match", True, "extra host groups: [['redis', 'redis']]"),
         ),
     ],
 )

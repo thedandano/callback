@@ -44,6 +44,23 @@ def _clean_groups(groups: object, field_name: str) -> list[list[str]]:
     return cleaned_groups
 
 
+def _reject_duplicate_units(flat_field: str, group_field: str, cleaned: dict) -> None:
+    """One priority must not list a term twice: each listing would count in the score."""
+    places = [(flat_field, term) for term in cleaned[flat_field]]
+    for index, group in enumerate(cleaned[group_field]):
+        places += [(f"{group_field}[{index}]", term) for term in group]
+    seen: dict[str, str] = {}
+    for field_name, term in places:
+        key = term.casefold()
+        if key in seen:
+            raise JDDataError(
+                "invalid_jd",
+                f"duplicate scoring unit {term!r}: listed in {seen[key]} and {field_name}; "
+                "list each term once per priority (required or preferred) and resubmit",
+            )
+        seen[key] = field_name
+
+
 class JDData(BaseModel):
     """JSON-compatible JDData contract."""
 
@@ -78,6 +95,8 @@ class JDData(BaseModel):
         cleaned["preferred"] = clean_strings(cleaned.get("preferred", []), "preferred")
         cleaned["required_any"] = _clean_groups(cleaned.get("required_any", []), "required_any")
         cleaned["preferred_any"] = _clean_groups(cleaned.get("preferred_any", []), "preferred_any")
+        _reject_duplicate_units("required", "required_any", cleaned)
+        _reject_duplicate_units("preferred", "preferred_any", cleaned)
         if not any(
             (
                 cleaned["required"],

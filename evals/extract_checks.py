@@ -29,6 +29,10 @@ preferred_coverage math can't see (one OR-group is one denominator entry no
 matter how many members it has). A host group that avoids both problems is
 allowed and only surfaces as a note in the check detail.
 
+Priority is checked per term: a term the host files only under the opposite side of the
+answer key (required vs preferred, flat or grouped) fails priority_match, because the
+scorer weights the two sides differently (0.7 vs 0.3).
+
 Responsibilities are graded separately from scored terms. A responsibility
 may be satisfied by an exact gold term or alias in the pass-2 output, or by a
 scored term because the merge step removes pass-2 responsibilities that were
@@ -180,6 +184,32 @@ def _groups_check(host: dict, expected: dict, jd_text: str) -> Check:
     return Check("groups_match", True, f"extra host groups: {extras}" if extras else "")
 
 
+def _priority_sides(data: dict) -> dict[str, set[str]]:
+    """Normalized term -> {"required", "preferred"} sides it appears on, flat or grouped."""
+    sides: dict[str, set[str]] = {}
+    for side in ("required", "preferred"):
+        groups = data.get(f"{side}_any", [])
+        for term in [*data.get(side, []), *(m for group in groups for m in group)]:
+            sides.setdefault(_norm(term), set()).add(side)
+    return sides
+
+
+def _priority_check(host: dict, expected: dict) -> Check:
+    """A term on a different side than the answer key (and not also on the right one) is a
+    swap; the union-based recall checks cannot see it."""
+    expected_sides = _priority_sides(expected)
+    swapped = sorted(
+        term
+        for term, sides in _priority_sides(host).items()
+        if term in expected_sides and not sides & expected_sides[term]
+    )
+    return Check(
+        "priority_match",
+        not swapped,
+        "" if not swapped else f"required/preferred swapped versus expected: {swapped}",
+    )
+
+
 def _substring_check(host: dict, jd_text: str) -> Check:
     haystack = jd_text.lower()
     absent = [t for t in all_terms(host) if not term_present(t.lower(), haystack)]
@@ -299,6 +329,7 @@ def run_checks(
         Check("valid_jd_data", True),
         *_term_checks(host, expected, jd_text),
         _groups_check(host, expected, jd_text),
+        _priority_check(host, expected),
         _substring_check(host, jd_text),
         *_scalar_checks(host, expected),
         _responsibilities_check(host, expected, grade_responsibilities),
