@@ -3,6 +3,7 @@
 import asyncio
 import sqlite3
 import tarfile
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -262,6 +263,47 @@ def test_user_saying_no_cancels(baseline_ledger, answer):
     assert reply["error"]["code"] == "migration_declined"
     assert read_revision(baseline_ledger) is None
     assert not (paths.data_dir() / "backups").exists()
+
+
+def test_broken_elicitation_hands_back_a_fresh_token_and_changes_nothing(baseline_ledger, caplog):
+    async def broken_elicit(message, response_type):
+        raise RuntimeError("host dropped the request")
+
+    ctx = _ctx(supported=True)
+    ctx.elicit = broken_elicit
+
+    with caplog.at_level("WARNING"):
+        first = _confirmed_run(ctx)
+    revision_after_failure = read_revision(baseline_ledger)
+    retry = _run(
+        dry_run=False,
+        confirm_token=first["data"]["confirm_token"],
+        ctx=_ctx(supported=False),
+    )
+
+    actual = (
+        first["status"],
+        "confirm_token" in first["data"],
+        revision_after_failure,
+        "migrate_elicit_failed" in caplog.text,
+        retry["data"]["report"]["schema_revision"],
+    )
+    assert actual == ("ok", True, None, True, "0001")
+
+
+def test_backup_tarball_is_private(baseline_ledger, legacy_profile):
+    report = migrate.run_migration(migrate.make_plan())
+
+    assert Path(str(report.backup_path)).stat().st_mode & 0o777 == 0o600
+
+
+def test_run_logs_plan_and_apply_events(baseline_ledger, caplog):
+    with caplog.at_level("INFO"):
+        migrate.run_migration(migrate.make_plan())
+
+    events = ("migrate_plan", "migrate_backup", "migrate_apply", "migrate_done")
+    positions = [caplog.text.index(f'"event": "{e}"') for e in events]
+    assert positions == sorted(positions)
 
 
 def test_user_saying_yes_runs_it(baseline_ledger):

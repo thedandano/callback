@@ -2,6 +2,7 @@
 
 from fastmcp import Context
 from fastmcp.server.elicitation import AcceptedElicitation
+from mcp.shared.exceptions import McpError
 from mcp.types import ClientCapabilities, ElicitationCapability
 
 from callback.config.logging import log
@@ -42,17 +43,21 @@ def _supports_elicitation(ctx: Context) -> bool:
     return ctx.session.check_client_capability(capability)
 
 
-async def _user_declined(ctx: Context | None, plan: migrate.Plan) -> bool:
-    """Ask the user through the host when it can; otherwise rely on the instructed confirm."""
+async def _ask_user(ctx: Context | None, plan: migrate.Plan) -> str:
+    """Return "yes", "no", "instructed" (host cannot ask) or "failed" (the host's ask broke)."""
     if ctx is None or not _supports_elicitation(ctx):
         log("INFO", {"event": "migrate_confirm", "path": "instructed_confirm"})
-        return False
+        return "instructed"
     log("INFO", {"event": "migrate_confirm", "path": "elicitation"})
-    answer = await ctx.elicit(
-        f"Run this storage migration? {'; '.join(plan.actions)}. A backup is written first.",
-        response_type=["yes", "no"],
-    )
-    return not (isinstance(answer, AcceptedElicitation) and answer.data == "yes")
+    try:
+        answer = await ctx.elicit(
+            f"Run this storage migration? {'; '.join(plan.actions)}. A backup is written first.",
+            response_type=["yes", "no"],
+        )
+    except (McpError, RuntimeError) as exc:
+        log("WARNING", {"event": "migrate_elicit_failed", "error": str(exc)})
+        return "failed"
+    return "yes" if isinstance(answer, AcceptedElicitation) and answer.data == "yes" else "no"
 
 
 async def migrate_storage(
@@ -86,8 +91,14 @@ async def migrate_storage(
                 f"confirmation refused ({exc.reason}); the data or token changed since the dry run",
                 host_action="Run a fresh dry run (dry_run=true), show the plan to the user, retry.",
             )
-        if await _user_declined(ctx, plan):
-            return _error("migration_declined", "the user declined the migration; nothing changed")
+        match await _ask_user(ctx, plan):
+            case "no":
+                return _error(
+                    "migration_declined", "the user declined the migration; nothing changed"
+                )
+            case "failed":
+                # The token is spent; hand back a fresh one and the instructed confirm.
+                return _plan_reply(plan)
         report = migrate.run_migration(plan)
         return ok("", data={"report": report.to_dict()}, notices=[_RELAY_NOTICE])
     except (StorageError, migrate.MigrationBackupError, OSError) as exc:

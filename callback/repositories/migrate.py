@@ -270,6 +270,7 @@ def write_backup(plan: Plan, now: datetime | None = None) -> Path | None:
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
         _write_tarball(plan, target)
+        target.chmod(0o600)  # the tarball holds resume text and the whole ledger
         with tarfile.open(target, "r:gz") as tar:
             stored = set(tar.getnames())
     except (OSError, sqlite3.Error, tarfile.TarError) as exc:
@@ -318,8 +319,10 @@ def run_migration(plan: Plan, now: datetime | None = None) -> Report:
     """Back up, stamp or upgrade the schema, verify, and report. Aborts before any change."""
     if not plan.actions:
         return Report(False, None, plan.detection.schema_revision, (), 0)
+    log("INFO", {"event": "migrate_plan", "plan_hash": plan.plan_hash, "actions": plan.actions})
     backup = write_backup(plan, now)
     log("INFO", {"event": "migrate_backup", "path": str(backup) if backup else None})
+    log("INFO", {"event": "migrate_apply", "actions": plan.actions})
     _apply_schema(plan.detection)
     after = detect()
     if after.pending:

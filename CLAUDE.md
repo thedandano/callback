@@ -53,6 +53,10 @@ uv run callback trace-check --emit-test-trace
 # One-time import of old run archives, the record CSV, and the old contact ledger (safe to re-run)
 uv run callback ledger import --archives <folder> --csv <record.csv> --contacts-db <old.sqlite3>
 
+# Explicit storage migration: preview, then back up and stamp the schema (never runs on its own)
+uv run callback migrate --dry-run
+uv run callback migrate [--yes]
+
 # All tests
 uv run pytest
 
@@ -203,7 +207,7 @@ tool/node spans for LangSmith demos.
 
 ### Two graphs, one server
 
-`server.py` (FastMCP) exposes fourteen tools: eight wired to two distinct LangGraph state graphs, one update check, two for search preferences, and three that read and write the application ledger (`repositories/ledger.py`):
+`server.py` (FastMCP) exposes fifteen tools: eight wired to two distinct LangGraph state graphs, one update check, two for search preferences, and three that read and write the application ledger (`repositories/ledger.py`), and one explicit storage migration:
 
 | Tool             | Graph    | Behavior                                                    |
 |------------------|----------|-------------------------------------------------------------|
@@ -220,9 +224,10 @@ tool/node spans for LangSmith demos.
 | `find_job`       | ledger   | Returns whether a posting is already in the ledger, its stored `url`, latest status, `ever_applied`, and latest `score_before` / `score_after` totals (dedupe); returns its `job_key`; falls back to company + title when the URL misses; when not found, the match is weak, or a key match has no status event (a run-only job), lists that company's other jobs (`company_jobs`, up to 20, each with `job_key`, `url`, `title`, `status`, `ever_applied`) for similar-title dedupe (weaker match, see `matched_by`; a URL match with a different or missing stored title reports `key_title_mismatch`). A `url` without http(s):// is ignored. |
 | `record_status`  | ledger   | Adds a status event to a job (by URL, company + title, or the `job_key` from `find_job`); creates the job if new; never overwrites history. A `url` without http(s):// (e.g. a recruiter thread) goes into the note and the job is keyed by company + title. |
 | `export_ledger`  | ledger   | Writes the ledger as CSV to an absolute `.csv` path: `mode="jobs"` (default) is one row per job (latest status and scores); `mode="events"` is one row per status event with its own date; `mode="contacts"` is those events kept to EDD-reportable ones (notes starting `Contact method:`, statuses starting `Applied` or `Already applied`) - use for EDD. |
+| `migrate_storage` | utility | Explicit storage migration (`action="legacy_to_db"`). `dry_run=true` (default) writes nothing and returns the plan plus a one-time `confirm_token` (10 min, tied to the plan hash). `dry_run=false` needs that token, else `migration_confirm_required`; when the host supports elicitation it also asks the user (a no cancels), otherwise the instructed confirm applies. Backs up to `<data>/backups/pre-migrate-<UTC>.tar.gz` (mode 0600), then stamps Alembic `0001`. This release only stamps the schema; it copies no profile data. Shares `repositories/migrate.py` with `callback migrate`. |
 
 All tools return JSON envelopes via `ok` / `err` (`models/envelope.py`):
-- Success: `{"session_id", "status": "ok", "next_action"?, "data"?, "workflow"?}`
+- Success: `{"session_id", "status": "ok", "next_action"?, "data"?, "workflow"?, "notices"?}` (`notices` is added around every tool by `tools/storage_notices.py`, dropped when empty)
 - Error: `{"status": "error", "error": {"stage", "code", "message", "retriable"}, "session_id"?}`
 
 ### Agent MCP Playbook
