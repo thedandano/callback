@@ -21,7 +21,7 @@ def _skill_lines(skills_index: list[str], skill_map: dict[str, CreatedStory]) ->
     return lines
 
 
-def _index_content(profile: CompiledProfile) -> str:
+def index_content(profile: CompiledProfile) -> str:
     skill_map = _skill_story_map(profile.stories)
     lines: list[str] = ["# Profile Index\n", "## Skills\n"]
     lines.extend(_skill_lines(profile.skills_index, skill_map))
@@ -32,4 +32,4 @@ def _index_content(profile: CompiledProfile) -> str:
 
 
 def render_index(resume_label: str, profile: CompiledProfile) -> None:
-    get_storage().profile.write_index(resume_label, _index_content(profile))
+    get_storage().profile.write_index(resume_label, index_content(profile))
