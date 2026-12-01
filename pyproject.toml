@@ -16,6 +16,10 @@ dependencies = [
     "typer>=0.15",
     "trafilatura>=2.2.0",
     "playwright>=1.62.0",
+    "sqlalchemy>=2.0",
+    "alembic>=1.13",
+    "psycopg[binary]>=3.2",
+    "boto3>=1.35",
 ]
 
 [project.scripts]
@@ -66,6 +70,22 @@ layers = [
     "callback.config",
     "callback.models",
 ]
+
+[[tool.importlinter.contracts]]
+name = "Only repositories may import the storage adapters"
+type = "forbidden"
+source_modules = [
+    "callback.cli",
+    "callback.server",
+    "callback.tools",
+    "callback.graphs",
+    "callback.services",
+    "callback.render",
+    "callback.config",
+    "callback.models",
+]
+forbidden_modules = ["callback.repositories.adapters"]
+allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
 name = "Tools reach graphs only through their front doors"

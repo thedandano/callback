@@ -1,0 +1,138 @@
+"""Storage ports: what callers may ask of the profile, ledger and blob stores.
+
+Callers in `tools/`, `graphs/` and `services/` depend on these Protocols (reached through
+`repositories.storage.get_storage()`), never on an adapter. No I/O lives here.
+
+Adapters translate driver errors (sqlite3, SQLAlchemy, psycopg, boto3) into the domain errors
+below, so a caller catches `StorageError` without knowing which store is behind it.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from contextlib import AbstractContextManager
+from pathlib import Path
+from typing import Any, Protocol
+
+from callback.models.ledger import RunRecord, StatusUpdate
+from callback.models.preferences import SearchPreferences
+from callback.models.profile import CompiledProfile, CreatedStory
+
+
+class StorageError(Exception):
+    """A store could not be read or written."""
+
+
+class StorageUnavailable(StorageError):  # noqa: N818 - name fixed by the design doc
+    """The store cannot be reached right now (a retry may help)."""
+
+
+class StorageSchemaNewer(StorageError):  # noqa: N818 - name fixed by the design doc
+    """The store was migrated by a newer callback; this machine must upgrade."""
+
+
+class BlobKeyError(ValueError):
+    """A blob key is absolute, escapes its namespace, or names an unknown namespace."""
+
+
+class ProfileRepo(Protocol):
+    """Wiki pages, stories, singleton documents and registered resumes."""
+
+    # Wiki pages, keyed by (resume label, page id such as "experience/story-007.md").
+    def write_index(self, resume_label: str, content: str) -> None: ...
+
+    def write_experience_page(self, resume_label: str, slug: str, content: str) -> None: ...
+
+    def write_page(self, resume_label: str, page_id: str, content: str) -> None: ...
+
+    def read_pages(self, resume_label: str, page_ids: list[str]) -> dict[str, str]:
+        """{page_id: text}; a missing page is "". Raises WikiPageIdError for an escaping id."""
+        ...
+
+    def is_valid_page_id(self, resume_label: str, page_id: str) -> bool: ...
+
+    # Stories.
+    def list_stories(self, resume_label: str) -> tuple[list[CreatedStory], list[str]]:
+        """Every readable story in id order, plus one warning per page skipped."""
+        ...
+
+    def save_story(self, resume_label: str, story: CreatedStory) -> CreatedStory: ...
+
+    # Singleton documents.
+    def save_onboard_text(self, text: str) -> None: ...
+
+    def load_onboard_text(self) -> str: ...
+
+    def save_compiled_profile(self, profile: CompiledProfile) -> None: ...
+
+    def load_compiled_profile(self) -> CompiledProfile:
+        """Raises ProfileMissingError when none is stored."""
+        ...
+
+    def load_preferences(self) -> SearchPreferences | None: ...
+
+    def save_preferences(self, prefs: SearchPreferences) -> None: ...
+
+    # Registered resumes.
+    def replace_resume(self, label: str, path: str) -> str:
+        """Register a resume, replacing every other label. Returns where it is stored."""
+        ...
+
+    def get_resume(self, label: str) -> str:
+        """Raises ResumeNotFoundError when the label is not registered."""
+        ...
+
+    def list_resumes(self) -> list[str]: ...
+
+
+class LedgerRepo(Protocol):
+    """Jobs, tailoring runs and status events."""
+
+    def record_run(self, run: RunRecord) -> None: ...
+
+    def record_status(self, update: StatusUpdate) -> bool:
+        """True when a new event was stored, False for an exact repeat."""
+        ...
+
+    def job_exists(self, job_key: str) -> bool: ...
+
+    def find_job(self, *, url: str | None, company: str | None, title: str | None) -> dict: ...
+
+    def export_jobs(self, *, status_prefix: str | None, since: str | None) -> list[dict]: ...
+
+    def export_events(self, *, status_prefix: str | None, since: str | None) -> list[dict]: ...
+
+    def export_contacts(self, *, status_prefix: str | None, since: str | None) -> list[dict]: ...
+
+    def connection(self) -> AbstractContextManager[Any]:
+        """A raw store handle for the one-time importers in `services/ledger_import.py`.
+
+        Transitional: it exists only until the importers are rewritten over this port. The
+        handle is closed on exit, and driver errors raised inside the block surface as
+        StorageError.
+        """
+        ...
+
+
+class BlobStore(Protocol):
+    """Binary files under namespaced keys such as "resumes/primary.pdf"."""
+
+    def local_path(self, key: str) -> AbstractContextManager[Path]:
+        """A real local file for `key`, valid inside the block."""
+        ...
+
+    def write_target(self, key: str) -> Path:
+        """Where to write `key`'s bytes locally (the final path for the local store)."""
+        ...
+
+    def commit(self, key: str, path: Path) -> None:
+        """Publish the file at `path` as `key`. A no-op when `path` is already the target."""
+        ...
+
+    def put_file(self, key: str, path: Path) -> None: ...
+
+    def exists(self, key: str) -> bool: ...
+
+    def list(self, prefix: str) -> Iterator[str]: ...
+
+    def delete(self, key: str) -> None: ...
