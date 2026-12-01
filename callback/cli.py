@@ -673,7 +673,18 @@ REMOTE_DATA_KEPT_NOTE = (
 )
 
 
+def _check_endpoint(endpoint: str) -> None:
+    if endpoint and (problem := settings.s3_endpoint_problem(endpoint)):
+        raise ConfigError(f"S3 endpoint {problem}")
+
+
 def _check_database_url(url: str) -> None:
+    try:
+        scheme = urlsplit(url).scheme
+    except ValueError as exc:
+        raise ConfigError("database URL is not a valid URL") from exc
+    if scheme.split("+")[0] not in ("postgresql", "postgres"):
+        raise ConfigError("database URL must start with postgresql://")
     parts = urlsplit(url)
     if parts.password is not None or not parts.hostname or not parts.username:
         raise ConfigError(
@@ -692,6 +703,7 @@ def _url_with_password(url: str, password: str) -> str:
 def _remote_storage_settings(
     database_url: str | None, bucket: str | None, prefix: str, endpoint: str
 ) -> dict[str, str]:
+    _check_endpoint(endpoint)
     url = database_url or typer.prompt("Database URL (without password)")
     _check_database_url(url)
     password = typer.prompt("Database password", hide_input=True)

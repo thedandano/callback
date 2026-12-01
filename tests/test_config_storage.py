@@ -122,3 +122,24 @@ def test_mask_database_url_cases():
     }
 
     assert {url: settings.mask_database_url(url) for url in cases} == cases
+
+
+def _bad_args(*, url="postgresql://callback@db.example.com/app", endpoint=""):
+    return ["config", "storage", "remote", "--database-url", url, "--bucket", "b",
+            "--endpoint", endpoint]  # fmt: skip
+
+
+def test_storage_remote_rejects_bad_endpoint_and_url_shapes_before_saving(config_home):  # noqa: F811
+    cases = [
+        _bad_args(endpoint="http://minio.example.com:9000"),
+        _bad_args(endpoint="not a url"),
+        _bad_args(url="mysql://callback@db.example.com/app"),
+        _bad_args(url="not a url"),
+    ]
+
+    results = [runner.invoke(app, args, input="x\n") for args in cases]
+
+    actual = ([r.exit_code for r in results], paths.env_file().exists())
+    assert actual == ([1, 1, 1, 1], False)
+    assert "S3 endpoint must use https" in results[0].output
+    assert "database URL must start with postgresql://" in results[2].output

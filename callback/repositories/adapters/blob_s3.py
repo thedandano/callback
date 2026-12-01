@@ -14,7 +14,6 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from urllib.parse import urlparse
 
 from boto3.exceptions import Boto3Error
 from boto3.session import Session
@@ -22,9 +21,14 @@ from botocore.client import BaseClient
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 
-from callback.config import paths
+from callback.config import paths, settings
 from callback.repositories.adapters.blob_local import _split_key
-from callback.repositories.ports import BlobKeyError, StorageError, StorageUnavailable
+from callback.repositories.ports import (
+    BlobKeyError,
+    StorageError,
+    StorageNotConfigured,
+    StorageUnavailable,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +36,6 @@ _CACHE_MAX_AGE_S = 24 * 60 * 60
 _NOT_FOUND_CODES = {"404", "NoSuchKey", "NotFound"}
 _UNAVAILABLE_STATUS_MIN = 500
 _FORBIDDEN = 403
-_PLAIN_HTTP_HOSTS = {"localhost", "127.0.0.1"}
 
 
 class _NotFoundError(StorageError):
@@ -148,12 +151,10 @@ class S3Blobs:
 def _require_https(endpoint_url: str | None) -> None:
     if endpoint_url is None:
         return
-    parsed = urlparse(endpoint_url)
-    if parsed.scheme == "https" or (
-        parsed.scheme == "http" and parsed.hostname in _PLAIN_HTTP_HOSTS
-    ):
-        return
-    raise StorageError("S3 endpoint must use https (plain http only for localhost)")
+    if problem := settings.s3_endpoint_problem(endpoint_url):
+        raise StorageNotConfigured(
+            f"CALLBACK_S3_ENDPOINT {problem}; run `callback config storage remote`"
+        ) from None
 
 
 def _purge_cache() -> None:

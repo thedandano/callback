@@ -14,12 +14,13 @@ from callback.config.logging import log
 from callback.models.envelope import Notice, err
 from callback.repositories.ports import (
     StorageConfigUnsafe,
+    StorageError,
     StorageMigratedRestart,
     StorageNotConfigured,
     StorageSchemaNewer,
     StorageUnavailable,
 )
-from callback.repositories.storage import get_storage
+from callback.repositories.storage import Storage, get_storage
 from callback.tools.errors import storage_unavailable_error
 
 
@@ -63,22 +64,58 @@ def _config_unsafe_error(exc: StorageConfigUnsafe) -> dict:
     )
 
 
-def _check() -> tuple[list[Notice], dict | None]:
-    """Return (notices, refusal). A refusal means this process is stale: the database is newer
-    than this callback, or the profile moved into the database after the server started."""
+def _storage_error(exc: StorageError) -> dict:
+    return err(
+        stage="storage",
+        code="storage_error",
+        message=str(exc),
+        retriable=False,
+        host_action="Tell the user storage failed, with this message.",
+    )
+
+
+def _refusal_for(exc: StorageError) -> dict:
+    """The error envelope for any storage error, most specific mapping first."""
+    if isinstance(exc, StorageSchemaNewer):
+        return _schema_newer_error(exc)
+    if isinstance(exc, StorageMigratedRestart):
+        return _migrated_restart_error(exc)
+    if isinstance(exc, StorageNotConfigured):
+        return _not_configured_error(exc)
+    if isinstance(exc, StorageConfigUnsafe):
+        return _config_unsafe_error(exc)
+    if isinstance(exc, StorageUnavailable):
+        return storage_unavailable_error(exc)
+    return _storage_error(exc)
+
+
+def _notices_of(built: Storage) -> tuple[list[Notice], dict | None]:
     try:
-        return get_storage().notices(), None
-    except StorageSchemaNewer as exc:
-        return [], _schema_newer_error(exc)
-    except StorageMigratedRestart as exc:
-        return [], _migrated_restart_error(exc)
-    except StorageNotConfigured as exc:
-        return [], _not_configured_error(exc)
-    except StorageConfigUnsafe as exc:
-        return [], _config_unsafe_error(exc)
-    except (StorageUnavailable, OSError, RuntimeError) as exc:
+        return built.notices(), None
+    except StorageUnavailable as exc:
+        # The stamp read failed: the tool reports its own storage error, and a tool that needs no
+        # storage (load_jd fetches only) keeps working while the remote is down.
+        log("WARNING", {"event": "storage_notice_check_failed", "error": str(exc)})
+        return [], None
+    except StorageError as exc:
+        return [], _refusal_for(exc)
+
+
+def _check() -> tuple[list[Notice], dict | None]:
+    """Return (notices, refusal). A refusal means storage cannot be used as configured: not set
+    up, settings unsafe, database newer than this callback, profile moved while this process ran,
+    or any other storage error raised while building it. No storage exception escapes."""
+    try:
+        built = get_storage()
+    except StorageError as exc:
+        return [], _refusal_for(exc)
+    except (OSError, RuntimeError) as exc:
         # RuntimeError: `Path.home()` fails without a home directory.
-        # The tool reports its own storage error; a notice check must not hide the real reply.
+        log("WARNING", {"event": "storage_notice_check_failed", "error": str(exc)})
+        return [], None
+    try:
+        return _notices_of(built)
+    except (OSError, RuntimeError) as exc:
         log("WARNING", {"event": "storage_notice_check_failed", "error": str(exc)})
         return [], None
 

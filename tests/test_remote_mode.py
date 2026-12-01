@@ -27,6 +27,8 @@ from callback.repositories.adapters.sql import SqlProfile
 from callback.repositories.pg_engine import build_postgres_engine, redacted_target
 from callback.repositories.ports import (
     StorageConfigUnsafe,
+    StorageError,
+    StorageMigratedRestart,
     StorageNotConfigured,
     StorageSchemaNewer,
     StorageUnavailable,
@@ -582,3 +584,80 @@ def test_ipv6_loopback_skips_tls(monkeypatch):
     build_postgres_engine("postgresql://u:p@[::1]/app")
 
     assert "sslmode" not in captured["connect_args"]
+
+
+@pytest.mark.parametrize(
+    "endpoint", ["http://minio.example.com:9000", "not a url", "ftp://x", "http://[bad"]
+)
+def test_a_bad_s3_endpoint_is_reported_by_the_tools(remote_env, monkeypatch, endpoint):  # noqa: F811
+    monkeypatch.setenv("CALLBACK_S3_ENDPOINT", endpoint)
+
+    reply = with_storage_notices(find_job)(company="Acme", title="Engineer")
+
+    error = reply["error"]
+    named = "callback config storage remote" in error["message"]
+    assert (error["code"], error["retriable"], named) == ("storage_not_configured", False, True)
+
+
+@pytest.mark.parametrize(
+    "endpoint", ["http://localhost:9000", "http://[::1]:9000", "https://r2.example.com"]
+)
+def test_good_s3_endpoints_build(remote_env, monkeypatch, endpoint):  # noqa: F811
+    monkeypatch.setenv("CALLBACK_S3_ENDPOINT", endpoint)
+
+    assert type(get_storage().blobs) is S3Blobs
+
+
+@pytest.mark.parametrize(
+    ("error", "code", "retriable"),
+    [
+        (StorageNotConfigured("x"), "storage_not_configured", False),
+        (StorageConfigUnsafe("x"), "storage_config_unsafe", False),
+        (StorageUnavailable("x"), "storage_unavailable", True),
+        (StorageSchemaNewer("x"), "storage_schema_newer", False),
+        (StorageMigratedRestart("x"), "storage_migrated_restart", False),
+        (StorageError("x"), "storage_error", False),
+    ],
+)
+def test_any_storage_error_while_building_storage_becomes_an_envelope(
+    monkeypatch, error, code, retriable
+):
+    def broken():
+        raise error
+
+    monkeypatch.setattr("callback.tools.storage_notices.get_storage", broken)
+
+    reply = with_storage_notices(lambda: {"status": "ok"})()
+
+    assert (reply["error"]["code"], reply["error"]["retriable"]) == (code, retriable)
+
+
+@pytest.mark.parametrize(
+    ("error", "code"),
+    [
+        (StorageNotConfigured("x"), "storage_not_configured"),
+        (StorageError("x"), "storage_error"),
+    ],
+)
+def test_any_storage_error_while_checking_storage_becomes_an_envelope(monkeypatch, error, code):
+    def broken_notices():
+        raise error
+
+    monkeypatch.setattr(
+        "callback.tools.storage_notices.get_storage",
+        lambda: SimpleNamespace(notices=broken_notices),
+    )
+
+    assert with_storage_notices(lambda: {"status": "ok"})()["error"]["code"] == code
+
+
+def test_a_stamp_read_that_cannot_reach_the_database_does_not_block_a_tool(monkeypatch):
+    def unreachable():
+        raise StorageUnavailable("db down")
+
+    monkeypatch.setattr(
+        "callback.tools.storage_notices.get_storage",
+        lambda: SimpleNamespace(notices=unreachable),
+    )
+
+    assert with_storage_notices(lambda: {"status": "ok"})() == {"status": "ok"}

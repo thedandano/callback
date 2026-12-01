@@ -10,7 +10,12 @@ from botocore.stub import Stubber
 
 from callback.config import paths
 from callback.repositories.adapters.blob_s3 import S3Blobs
-from callback.repositories.ports import BlobKeyError, StorageError, StorageUnavailable
+from callback.repositories.ports import (
+    BlobKeyError,
+    StorageError,
+    StorageNotConfigured,
+    StorageUnavailable,
+)
 
 BUCKET = "bkt"
 KEY = "applications/2026-11-30/acme/resume.pdf"
@@ -71,7 +76,7 @@ def test_client_ignores_ambient_aws_credentials_and_sets_retries_and_timeout(tmp
 
 @pytest.mark.parametrize("endpoint", ["http://example.com", "ftp://x", "example.com"])
 def test_plain_http_is_refused_except_localhost(endpoint):
-    with pytest.raises(StorageError, match="https"):
+    with pytest.raises(StorageNotConfigured, match="CALLBACK_S3_ENDPOINT"):
         S3Blobs(BUCKET, access_key_id="AK", secret_access_key=SECRET, endpoint_url=endpoint)
 
 

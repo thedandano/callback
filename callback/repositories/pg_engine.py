@@ -71,7 +71,10 @@ def build_postgres_engine(
     if (ssl_mode := _ssl_mode(parsed)) is not None:
         connect_args["sslmode"] = ssl_mode
     if statement_timeout_s is not None:
-        connect_args["options"] = f"-c statement_timeout={statement_timeout_s * 1000}"
+        own = f"-c statement_timeout={statement_timeout_s * 1000}"
+        connect_args["options"] = " ".join(
+            filter(None, [str(parsed.query.get("options", "")), own])
+        )
     return create_engine(parsed, connect_args=connect_args, pool_pre_ping=True)
 
 
