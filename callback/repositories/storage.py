@@ -270,6 +270,11 @@ def _settings_file_mode() -> str | None:
         return None
 
 
+def forget_mode_checks() -> None:
+    """Drop the cached mode reads (this process just wrote CALLBACK_STORAGE itself)."""
+    _mode_checks.clear()
+
+
 def refuse_if_mode_switched(started: str) -> None:
     """Refuse when env.json now names another storage mode than this process started with.
 

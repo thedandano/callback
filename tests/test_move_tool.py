@@ -1,7 +1,7 @@
 # ruff: noqa: F811  (fixtures imported from tests/fixtures_*.py are redefined as arguments)
 """`migrate_storage` with `to_remote`, `to_local` and `merge_into_remote`.
 
-The remote settings are asked for through the host's own form (never the agent), and no secret
+The tool never collects the remote settings (the CLI prompts for them), and no secret
 may appear in a reply, a log line or a trace payload.
 """
 
@@ -283,3 +283,28 @@ def test_the_rebuild_function_is_wired_for_merges(configured, monkeypatch):
     )
 
     assert seen == ["jane"]
+
+
+def test_an_in_process_switch_to_local_is_seen_by_the_very_next_guarded_call(
+    configured, monkeypatch
+):
+    token = _call(action="to_remote")["data"]["confirm_token"]
+    _call(
+        action="to_remote",
+        dry_run=False,
+        confirm_token=token,
+        ctx=_ctx(answers=[AcceptedElicitation(data="yes")]),
+    )
+    monkeypatch.setenv("CALLBACK_STORAGE", "remote")
+    storage_factory.refuse_if_mode_switched("remote")  # a remote-started server caches "remote"
+    token = _call(action="to_local")["data"]["confirm_token"]
+
+    _call(
+        action="to_local",
+        dry_run=False,
+        confirm_token=token,
+        ctx=_ctx(answers=[AcceptedElicitation(data="yes")]),
+    )
+
+    with pytest.raises(StorageMigratedRestart):
+        storage_factory.refuse_if_mode_switched("remote")

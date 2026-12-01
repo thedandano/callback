@@ -62,7 +62,14 @@ _UNDO = (
     "local side; set CALLBACK_STORAGE back with `callback config storage local`. Remote data "
     "is only removed by you, with your provider (drop the database, empty the bucket)."
 )
-_RESTART = "Restart your MCP host so it reloads the new storage settings."
+_RESTART = (
+    "Restart your MCP host so it reloads the new storage settings (a host that pins "
+    "CALLBACK_STORAGE in its own environment must change that too)."
+)
+_MERGE_BACKUP_NOTE = (
+    "The backup covers this machine only; the remote index and compiled profile are rebuilt "
+    "in place, so keep your provider's backup of the remote."
+)
 _MERGE_USE = "use `callback migrate --merge-into remote` to add this machine's data to it"
 
 
@@ -414,7 +421,8 @@ def prepare(direction: str, eps: Endpoints) -> Prepared:
     final = _apply_keys(rows, copies, to_local=direction == TO_LOCAL, target=eps.target.blobs)
     if direction == TO_REMOTE:
         _refuse_foreign_remote(final, target_rows)
-    draft = Draft(eps, revision, WriteSet(final, update), copies, merge, pdfs, resumes, [])
+    notes = [_MERGE_BACKUP_NOTE] if merge else []
+    draft = Draft(eps, revision, WriteSet(final, update), copies, merge, pdfs, resumes, notes)
     set_mode = _mode_to_set(direction)
     replace = direction == TO_LOCAL and paths.ledger_path().is_file()
     actions = _actions(revision, copy=True, set_mode=set_mode, replace_ledger=replace, merge=merge)
@@ -527,6 +535,7 @@ def _apply(prepared: Prepared, now: datetime, rebuild: Rebuild | None) -> MoveRe
         _rebuild(prepared, rebuild)
     if prepared.set_mode:
         remote_config.set_storage_mode(prepared.set_mode)
+        storage_factory.forget_mode_checks()  # this process must see its own switch at once
     log(
         "INFO",
         {"event": "migrate_done", "direction": prepared.direction, "schema_revision": revision},
