@@ -16,6 +16,7 @@ from typing import Literal
 
 from callback.models.text_match import fold_quotes as fold_quotes
 from callback.models.text_match import normalize_for_match as normalize_for_match
+from callback.services.extractor import is_section_header
 
 SCORING_ENGINE_VERSION = "v2"
 
@@ -39,6 +40,17 @@ METRIC_RE = re.compile(
     r"|\d[\d,.]*\s*(?:→|->)\s*\d[\d,.]*"
     r")"
 )
+
+# Tax-code section identifiers, e.g. 501(c)(3), 401(k), 403(b): organization
+# or plan names, not accomplishments, so their digits must not read as a metric.
+TAX_CODE_RE = re.compile(r"(?i)\b\d{3}\([a-z]\)(?:\(\d+\))?")
+
+# A leading glyph (Word `o`, Google Docs ●○■, numbered lists) starts a new
+# accomplishment. A marker-less line that starts lowercase, right after an open
+# bullet, is that bullet wrapped onto the next line; anything else (company, title,
+# header, sentence-case text) is not. PDF text has no blank lines to rely on.
+BULLET_MARKER_RE = re.compile(r"^(?:[•●○■□▪◦‣▸►·*–—-]|o\s|\d+[.)]\s)")
+WRAP_CONTINUATION_RE = re.compile(r"^[a-z]")
 
 VERSION_RE = re.compile(r"(?i)\b[A-Za-z][A-Za-z0-9]*\s+\d+(?:\.\d+)+\b")
 YEAR_RE = re.compile(r"\b(?:19|20)\d{2}\b")
@@ -347,18 +359,34 @@ def _score_experience(
     return years_score * cfg.weights.experience_fit
 
 
+def _logical_lines(resume_text: str) -> list[str]:
+    """Join wrapped bullet continuations; any other line ends the open bullet."""
+    lines: list[str] = []
+    in_bullet = False
+    for raw in resume_text.splitlines():
+        line = raw.strip()
+        if not line:
+            in_bullet = False
+            continue
+        is_marker = bool(BULLET_MARKER_RE.match(line))
+        if in_bullet and not is_marker and WRAP_CONTINUATION_RE.match(line):
+            lines[-1] = f"{lines[-1]} {line}"
+            continue
+        lines.append(line)
+        in_bullet = is_marker and not is_section_header(line)
+    return lines
+
+
 def _score_impact(resume_text: str, cfg: ScoringConfig) -> tuple[float, list[str]]:
     bullets = []
-    for line in resume_text.splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        # Strip contact/version/year noise so a real metric still counts even when
-        # the line also holds a phone- or ZIP-shaped digit run; a pure contact line
-        # has nothing left to match.
+    for line in _logical_lines(resume_text):
+        # Strip contact/version/year/tax-code noise so a real metric still counts even
+        # when the line also holds a phone- or ZIP-shaped digit run; a pure contact
+        # line has nothing left to match.
         stripped = CONTACT_LINE_RE.sub("", line)
         stripped = VERSION_RE.sub("", stripped)
         stripped = YEAR_RE.sub("", stripped)
+        stripped = TAX_CODE_RE.sub("", stripped)
         if METRIC_RE.search(stripped):
             bullets.append(line)
     impact_score = min(len(bullets) / cfg.impact_bullet_target, 1.0) * cfg.weights.impact_evidence

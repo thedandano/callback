@@ -88,6 +88,11 @@ def _canonical_header(line: str) -> str | None:
     return None
 
 
+def is_section_header(line: str) -> bool:
+    """True if *line* is a section header the extractor recognises."""
+    return _canonical_header(line) is not None
+
+
 def _group_by_section(lines: list[str]) -> dict[str, list[str]]:
     """Split lines into a mapping of canonical section → raw lines."""
     groups: dict[str, list[str]] = {"_preamble": []}
