@@ -12,6 +12,7 @@ import uuid
 from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 from botocore.exceptions import ClientError
@@ -259,12 +260,17 @@ def test_a_tailor_run_uploads_the_pdf_and_records_its_key(
     assert actual == (
         "ok",
         KEY,
-        "postgresql://localhost/callback",
+        _redacted_test_db_url(),
         True,
         [KEY],
         "remote",
         [False, False],
     )
+
+
+def _redacted_test_db_url() -> str:
+    parts = urlsplit(os.environ[POSTGRES_URL_ENV])
+    return f"postgresql://{parts.hostname}{parts.path}"
 
 
 def test_a_sandbox_pdf_is_uploaded_and_stays_where_it_was_written(
