@@ -46,7 +46,7 @@ LangGraph must own meaningful work — not just proxy calls to Go binaries. The 
 ### MCP is the portability layer
 One interface: MCP server. Any harness that speaks MCP (Claude, Hermes) works without a second interface. No TUI, no headless CLI, no REST API. The protocol handles portability.
 
-### State owner: client
+### State owner: client (reversed 2026-11-30, see the last entry)
 LangGraph checkpointer persists to local disk. One user, one machine, no coordination. This is client state — not server state. A shared service was considered and rejected: no multi-user requirement.
 
 ### No CGo / ctypes
@@ -95,3 +95,17 @@ Source: `INTENT.md` open decisions Q1 to Q5, resolved in one session.
 | Q3 | Drop `setup-mcp`; plugin install is the only install path | More harnesses adopt plugins; two overlapping installers is dead weight |
 | Q4 | Delete the build-version stamp; develop with `claude --plugin-dir .` and launch the server from `${CLAUDE_PLUGIN_ROOT}` | Server and skills must come from one checkout; `uvx --from git+…` let an installed plugin run skills from the cache and the server from `main` |
 | Q5 | Evals exist first to catch our own regressions, later to qualify a cheaper model; fixtures in git, history in LangSmith experiments | Same runner, same checks; only the model flag changes when the second purpose arrives |
+
+---
+
+## 2026-11-30 — State owner: user-chosen store (local or remote)
+
+Reverses "State owner: client". Source: `docs/design/multi-machine-storage/design.md`.
+
+**Decision.** The user picks where callback keeps profile, ledger and PDFs: this machine (the default, as today) or a database and object bucket they run (Postgres, R2, S3, MinIO). Callers reach storage only through three ports (`ProfileRepo`, `LedgerRepo`, `BlobStore`) built by one factory, `repositories/storage.get_storage()`. Nothing changes for a user who does not opt in or migrate.
+
+**North Star (land an interview).** Applying from more than one machine with split state means duplicate applications, missed status updates and tailoring from stale evidence. All three lower the odds of an interview. One shared store removes them.
+
+**Relational, not NoSQL.** The ledger is relational (jobs, runs, status events, dedupe lookups). Profile documents are small and fit JSON columns. SQLite and Postgres give the same model locally and on a server, so one adapter serves both. A NoSQL store was rejected: no zero-setup local mode and a poor fit for the ledger.
+
+**Still true.** One user, no multi-user coordination, stdio only, LangGraph session checkpoints stay local and temporary.

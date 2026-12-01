@@ -1,6 +1,6 @@
 """Resume-label fallback shared by the compile_profile and create_story nodes."""
 
-from callback.repositories.resumes import list_resumes
+from callback.repositories.storage import get_storage
 
 
 def registered_label(state_label: str | None) -> str:
@@ -11,5 +11,5 @@ def registered_label(state_label: str | None) -> str:
     """
     if state_label:
         return state_label
-    registered = list_resumes()
+    registered = get_storage().profile.list_resumes()
     return registered[0] if registered else "default"

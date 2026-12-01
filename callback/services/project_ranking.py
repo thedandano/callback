@@ -3,8 +3,9 @@
 import re
 
 from callback.config.logging import log
+from callback.repositories.storage import get_storage
 from callback.repositories.story_pages import tags_from_meta
-from callback.repositories.wiki import WikiPageError, WikiStore, split_frontmatter
+from callback.repositories.wiki import WikiPageError, split_frontmatter
 from callback.services.keyword_coverage import matched_keywords
 
 _WIKI_LINK_RE = re.compile(r"\[[^\]]+\]\((experience/[^)]+\.md)\)")
@@ -13,7 +14,7 @@ _WIKI_LINK_RE = re.compile(r"\[[^\]]+\]\((experience/[^)]+\.md)\)")
 def _read_project_page(resume_label: str, page_id: str) -> str | None:
     """One page's text, or None (logged) when the file cannot be read or decoded."""
     try:
-        return WikiStore().read_pages(resume_label, [page_id])[page_id]
+        return get_storage().profile.read_pages(resume_label, [page_id])[page_id]
     except (UnicodeDecodeError, OSError) as exc:
         log(
             "WARNING",
@@ -98,10 +99,10 @@ def _project_page_ids(wiki_index: str) -> list[str]:
 
 def _valid_project_page_ids(resume_label: str, page_ids: list[str]) -> list[str]:
     """Return page_ids that resolve under the wiki root, logging any that don't."""
-    store = WikiStore()
+    profile = get_storage().profile
     valid_ids: list[str] = []
     for page_id in page_ids:
-        if store.is_valid_page_id(resume_label, page_id):
+        if profile.is_valid_page_id(resume_label, page_id):
             valid_ids.append(page_id)
         else:
             log(

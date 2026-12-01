@@ -7,11 +7,8 @@ from callback.graphs.node_log import log_enter
 from callback.graphs.profile.registered_label import registered_label
 from callback.models.section_map import SectionMap
 from callback.models.state import ProfileState
-from callback.repositories import stories, story_migration
-from callback.repositories.compiled_profile import (
-    save_compiled_profile,
-)
-from callback.repositories.wiki import WikiStore
+from callback.repositories import story_migration
+from callback.repositories.storage import get_storage
 from callback.services.profilecompiler import compile_profile as build_profile
 from callback.services.wikirenderer import render_index
 
@@ -20,7 +17,7 @@ logger = logging.getLogger("callback.profile_nodes")
 
 def _resume_skills(label: str) -> list[str]:
     """Return all skills from sections.json for the given resume label."""
-    pages = WikiStore().read_pages(label, ["sections.json"])
+    pages = get_storage().profile.read_pages(label, ["sections.json"])
     sections_json = pages.get("sections.json", "")
     if not sections_json:
         return []
@@ -39,13 +36,13 @@ def compile_profile(state: ProfileState) -> dict:
     log_enter(logger, "compile_profile", state)
     label = registered_label(state.resume_label)
     story_migration.migrate_legacy_stories(label)
-    story_list, page_warnings = stories.list_stories(label)
+    story_list, page_warnings = get_storage().profile.list_stories(label)
     host_tags = list(state.host_tags or [])
     resume_skills = _resume_skills(label)
     all_tags = list(dict.fromkeys(host_tags + resume_skills))
     profile, lint_warnings = build_profile(story_list, all_tags)
     render_index(label, profile)
-    save_compiled_profile(profile)
+    get_storage().profile.save_compiled_profile(profile)
 
     return {
         "compiled_profile": profile.model_dump(),

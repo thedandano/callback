@@ -100,7 +100,7 @@ def test_submit_tailor_rejects_session_not_at_tailor(tmp_path, monkeypatch):
     from callback.tools.submit_tailor import submit_tailor
 
     monkeypatch.setenv("CALLBACK_APPS_DIR", str(tmp_path / "applications"))
-    with patch("callback.tools.resume_label.list_resumes", return_value=["resume"]):
+    with patch("callback.repositories.resumes.list_resumes", return_value=["resume"]):
         loaded = load_jd(jd_raw_text="Python engineer")
     session_id = loaded["session_id"]
 
@@ -159,7 +159,7 @@ def _run_to_tailor(
         monkeypatch.setenv("CALLBACK_APPS_DIR", apps_dir)
     else:
         os.environ["CALLBACK_APPS_DIR"] = apps_dir
-    with patch("callback.tools.resume_label.list_resumes", return_value=[resume_label]):
+    with patch("callback.repositories.resumes.list_resumes", return_value=[resume_label]):
         loaded = load_jd(jd_raw_text="Sample JD")
     session_id = loaded["session_id"]
     submit_keywords(session_id=session_id, jd_json=jd_json_str)

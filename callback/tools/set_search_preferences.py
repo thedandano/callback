@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from callback.config.logging import log
 from callback.models.envelope import err, ok
 from callback.models.preferences import SearchPreferences
-from callback.repositories.preferences import PreferencesStore
+from callback.repositories.storage import get_storage
 
 
 def set_search_preferences(preferences: dict) -> dict:
@@ -39,5 +39,5 @@ def set_search_preferences(preferences: dict) -> dict:
             retriable=True,
         )
 
-    PreferencesStore().save(prefs)
+    get_storage().profile.save_preferences(prefs)
     return ok(session_id, None, {"preferences": prefs.model_dump()})

@@ -1,10 +1,9 @@
 """MCP tool `find_job`."""
 
-import sqlite3
-from contextlib import closing
-
 from callback.models.envelope import ok
-from callback.repositories import ledger, ledger_keys
+from callback.repositories import ledger_keys
+from callback.repositories.ports import StorageError
+from callback.repositories.storage import get_storage
 from callback.tools.ledger_inputs import identity_error, ledger_error
 
 
@@ -30,7 +29,7 @@ def find_job(url: str | None = None, company: str | None = None, title: str | No
     if error := identity_error(url, company, title):
         return error
     try:
-        with closing(ledger.connect()) as conn:
-            return ok("", data=ledger.find_job(conn, url=url, company=company, title=title))
-    except (sqlite3.Error, OSError, RuntimeError, UnicodeError) as exc:
+        found = get_storage().ledger.find_job(url=url, company=company, title=title)
+        return ok("", data=found)
+    except (StorageError, OSError, RuntimeError, UnicodeError) as exc:
         return ledger_error(exc)

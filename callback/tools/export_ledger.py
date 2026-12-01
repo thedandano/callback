@@ -1,20 +1,20 @@
 """MCP tool `export_ledger`."""
 
-import sqlite3
-from contextlib import closing
 from pathlib import Path
 
 from callback.config.logging import log
 from callback.models.envelope import err, ok
 from callback.repositories import ledger
 from callback.repositories.atomic import write_text_atomic
+from callback.repositories.ports import StorageError
+from callback.repositories.storage import get_storage
 from callback.services.ledger_csv import csv_text
 from callback.tools.ledger_inputs import date_error, ledger_error
 
 _EXPORT_MODES = {
-    "jobs": (ledger.export_rows, ledger.EXPORT_COLUMNS),
-    "events": (ledger.export_events, ledger.EVENT_COLUMNS),
-    "contacts": (ledger.export_contacts, ledger.EVENT_COLUMNS),
+    "jobs": ("export_jobs", ledger.EXPORT_COLUMNS),
+    "events": ("export_events", ledger.EVENT_COLUMNS),
+    "contacts": ("export_contacts", ledger.EVENT_COLUMNS),
 }
 
 
@@ -68,11 +68,10 @@ def export_ledger(
         return _invalid_output_path_error(exc)
     if error := date_error("since", since):
         return error
-    query, columns = _EXPORT_MODES[mode]
+    method, columns = _EXPORT_MODES[mode]
     try:
-        with closing(ledger.connect()) as conn:
-            rows = query(conn, status_prefix=status, since=since)
-    except (sqlite3.Error, OSError, RuntimeError, UnicodeError) as exc:
+        rows = getattr(get_storage().ledger, method)(status_prefix=status, since=since)
+    except (StorageError, OSError, RuntimeError, UnicodeError) as exc:
         return ledger_error(exc)
     try:
         write_text_atomic(target, csv_text(rows, columns))

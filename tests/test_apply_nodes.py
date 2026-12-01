@@ -37,7 +37,7 @@ def test_parse_initial_falls_back_to_text_extraction(tmp_path):
         resume_label="resume",
         keywords={"required": ["Python"], "preferred": [], "required_years": 0.0},
     )
-    with patch("callback.graphs.apply.nodes.parse_initial.get_resume", return_value=str(resume)):
+    with patch("callback.repositories.resumes.get_resume", return_value=str(resume)):
         result = parse_initial(state)
     expected = {
         "parsed_initial": "EXPERIENCE\nAcme | Engineer\nBuilt REST API",

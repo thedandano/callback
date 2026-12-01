@@ -1,12 +1,12 @@
 """MCP tool `record_status`."""
 
 import datetime
-import sqlite3
-from contextlib import closing
 
 from callback.models.envelope import err, ok
 from callback.models.ledger import StatusUpdate
 from callback.repositories import ledger, ledger_keys
+from callback.repositories.ports import StorageError
+from callback.repositories.storage import get_storage
 from callback.services.ledger_notes import contact_note
 from callback.tools.ledger_inputs import date_error, identity_error, ledger_error
 
@@ -67,10 +67,10 @@ def record_status(
         salary_range=salary_range,
     )
     try:
-        with closing(ledger.connect()) as conn:
-            if job_key and not ledger.job_exists(conn, job_key):
-                return err("ledger", "unknown_job", f"no job with job_key: {job_key!r}")
-            added = ledger.record_status(conn, update)
+        store = get_storage().ledger
+        if job_key and not store.job_exists(job_key):
+            return err("ledger", "unknown_job", f"no job with job_key: {job_key!r}")
+        added = store.record_status(update)
     except ledger.AmbiguousJobMatchError as exc:
         return err(
             "ledger",
@@ -79,6 +79,6 @@ def record_status(
             retriable=False,
             data={"candidate_job_keys": list(exc.candidates)},
         )
-    except (sqlite3.Error, OSError, RuntimeError, UnicodeError) as exc:
+    except (StorageError, OSError, RuntimeError, UnicodeError) as exc:
         return ledger_error(exc)
     return ok("", data={"recorded": added})
