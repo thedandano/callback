@@ -336,7 +336,7 @@ def test_responsibilities_protocol_matches_eval_text():
 
 def test_extraction_protocol_unchanged():
     assert hashlib.sha256(EXTRACTION_PROTOCOL.encode()).hexdigest() == (
-        "6d72cb02355b61f39fda3bf118f4edd7f408c42c677060afdc249b12dd073856"
+        "134389d7c42efcd9ab8e6f30c36d9c1b5db8e30c486cccdffb0ce09ec5ee4c0d"
     )
 
 
