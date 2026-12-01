@@ -30,8 +30,9 @@ from callback.config.observability import (
     emit_trace_check_probe,
 )
 from callback.config.settings import ENV_NAME_RE
+from callback.repositories import migrate
 from callback.repositories.atomic import write_json_atomic, write_text_atomic
-from callback.repositories.ports import StorageError
+from callback.repositories.ports import StorageError, StorageSchemaNewer
 from callback.repositories.storage import get_storage
 
 # TODO: upgrade to Python 3.15 and make this a `lazy import` (PEP 810) so CLI commands
@@ -543,6 +544,21 @@ def config_langsmith(
     typer.echo("Use `callback logs --follow` to inspect startup or tracing warnings.")
 
 
+def _storage_status_lines() -> list[str]:
+    """Storage mode, schema revision, pending migration and backups, for `config status`."""
+    lines = [f"storage mode: {os.environ.get('CALLBACK_STORAGE', 'local')}"]
+    try:
+        found = migrate.detect()
+    except (StorageSchemaNewer, StorageError) as exc:
+        return [*lines, f"schema: unreadable ({exc})"]
+    lines.append(
+        f"schema revision: {found.schema_revision or 'none'} (latest {found.head_revision})"
+    )
+    lines.append(f"migration pending: {'yes, run `callback migrate`' if found.pending else 'no'}")
+    lines.append(f"backups: {', '.join(migrate.list_backups()) or 'none'}")
+    return lines
+
+
 @config_app.command("status")
 def config_status(
     show_secrets: Annotated[
@@ -559,6 +575,8 @@ def config_status(
         raise typer.Exit(1) from exc
 
     typer.echo(_build_status_text(env, show_secrets=show_secrets))
+    for line in _storage_status_lines():
+        typer.echo(line)
     for warning in warnings:
         typer.echo(warning, err=True)
 
@@ -947,6 +965,35 @@ def pdf_pull_cmd(
     except (pdf_pull.PdfNotFoundError, StorageError, OSError) as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc
+
+
+def _print_plan(plan: migrate.Plan) -> None:
+    for key, value in plan.to_dict().items():
+        typer.echo(f"{key}: {value}")
+
+
+@app.command("migrate")
+def migrate_cmd(
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="Print the plan and write nothing.")
+    ] = False,
+    yes: Annotated[bool, typer.Option("--yes", help="Skip the confirmation prompt.")] = False,
+) -> None:
+    """Back up, then stamp the storage schema. Previews first; never runs on its own."""
+    try:
+        plan = migrate.make_plan()
+        _print_plan(plan)
+        if dry_run or not plan.actions:
+            return
+        if not yes and not typer.confirm("Run this migration?"):
+            typer.echo("cancelled; nothing changed")
+            raise typer.Exit(1)
+        report = migrate.run_migration(plan)
+    except (StorageError, migrate.MigrationBackupError, OSError) as exc:
+        typer.echo(f"error: {exc} (nothing was changed unless a backup path is shown)", err=True)
+        raise typer.Exit(1) from exc
+    for key, value in report.to_dict().items():
+        typer.echo(f"{key}: {value}")
 
 
 if __name__ == "__main__":

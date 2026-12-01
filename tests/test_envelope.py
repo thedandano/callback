@@ -2,7 +2,7 @@
 
 import json
 
-from callback.models.envelope import err, ok
+from callback.models.envelope import Notice, err, ok
 
 
 def test_ok_minimal():
@@ -65,3 +65,23 @@ def test_err_keeps_empty_data_dict():
         "data": {},
     }
     assert json.dumps(actual) == json.dumps(expected)
+
+
+def test_ok_with_notices_appends_them_last():
+    notice = Notice(code="c", message="m", user_action="callback migrate")
+
+    actual = ok("s", data={"a": 1}, notices=[notice])
+
+    expected = {
+        "session_id": "s",
+        "status": "ok",
+        "data": {"a": 1},
+        "notices": [
+            {"code": "c", "message": "m", "user_action": "callback migrate", "severity": "info"}
+        ],
+    }
+    assert json.dumps(actual) == json.dumps(expected)
+
+
+def test_ok_drops_empty_notices():
+    assert json.dumps(ok("s", notices=[])) == json.dumps({"session_id": "s", "status": "ok"})

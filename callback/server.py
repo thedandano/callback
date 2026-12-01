@@ -1,6 +1,6 @@
 """MCP server for callback: host handoff and profile management.
 
-Exposes fourteen tools, each defined in its own module under `callback.tools`:
+Exposes fifteen tools, each defined in its own module under `callback.tools`:
 1. load_jd — loads JD markdown and returns host extraction instructions
 2. submit_keywords — accepts host-extracted JDData and returns score/tailor context
 3. submit_responsibilities — optional pass 2: stores the host's key_responsibilities list
@@ -12,6 +12,7 @@ Exposes fourteen tools, each defined in its own module under `callback.tools`:
 9. check_update — returns current version, latest release, and update_available flag
 10. get_search_preferences, 11. set_search_preferences — job-search preferences
 12. find_job, 13. record_status, 14. export_ledger — the application ledger
+15. migrate_storage — explicit, user-confirmed storage migration (dry run first)
 """
 
 import asyncio
@@ -36,9 +37,11 @@ from callback.tools.find_job import find_job
 from callback.tools.get_search_preferences import get_search_preferences
 from callback.tools.get_wiki_pages import get_wiki_pages
 from callback.tools.load_jd import load_jd
+from callback.tools.migrate_storage import migrate_storage
 from callback.tools.onboard_user import onboard_user
 from callback.tools.record_status import record_status
 from callback.tools.set_search_preferences import set_search_preferences
+from callback.tools.storage_notices import with_storage_notices
 from callback.tools.submit_keywords import submit_keywords
 from callback.tools.submit_responsibilities import submit_responsibilities
 from callback.tools.submit_tailor import submit_tailor
@@ -71,20 +74,25 @@ async def _lifespan(server: object) -> AsyncIterator[None]:
 
 mcp = FastMCP("callback", lifespan=_lifespan)
 
-mcp.tool()(load_jd)
-mcp.tool()(submit_keywords)
-mcp.tool()(submit_responsibilities)
-mcp.tool()(submit_tailor)
-mcp.tool()(onboard_user)
-mcp.tool()(compile_profile)
-mcp.tool()(create_story)
-mcp.tool()(set_search_preferences)
-mcp.tool()(get_search_preferences)
-mcp.tool()(get_wiki_pages)
-mcp.tool()(check_update)
-mcp.tool()(find_job)
-mcp.tool()(record_status)
-mcp.tool()(export_ledger)
+for _tool in (
+    load_jd,
+    submit_keywords,
+    submit_responsibilities,
+    submit_tailor,
+    onboard_user,
+    compile_profile,
+    create_story,
+    set_search_preferences,
+    get_search_preferences,
+    get_wiki_pages,
+    check_update,
+    find_job,
+    record_status,
+    export_ledger,
+    migrate_storage,
+):
+    # check_update never touches storage, so a too-new database must not block it.
+    mcp.tool()(with_storage_notices(_tool, guard=_tool is not check_update))
 
 
 def _load_settings_file() -> None:

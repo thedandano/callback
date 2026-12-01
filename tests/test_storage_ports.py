@@ -20,6 +20,7 @@ from callback.repositories.ports import BlobKeyError, StorageError
 from callback.repositories.resumes import ResumeNotFoundError
 from callback.repositories.storage import Storage, get_storage
 from callback.repositories.wiki import WikiPageIdError
+from tests.fixtures_migrate import MIGRATION_NOTICE
 
 
 @pytest.fixture(autouse=True)
@@ -260,7 +261,14 @@ def test_get_storage_is_cached_and_wires_the_local_adapters():
         type(storage.profile),
         type(storage.ledger),
         type(storage.blobs),
-        storage.notices(),
+        [notice.model_dump() for notice in storage.notices()],
     )
-    expected = (True, True, LegacyFileProfile, SqliteLedger, LocalBlobs, [])
+    expected = (
+        True,
+        True,
+        LegacyFileProfile,
+        SqliteLedger,
+        LocalBlobs,
+        [MIGRATION_NOTICE],
+    )
     assert actual == expected

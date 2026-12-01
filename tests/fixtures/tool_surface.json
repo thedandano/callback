@@ -481,5 +481,33 @@
       ],
       "type": "object"
     }
+  },
+  "migrate_storage": {
+    "description": "Move callback's storage to the new schema. Only run this when the user agrees.\n\nTwo steps. First call with dry_run=true (the default): it writes nothing and returns the\nplan plus a one-time confirm_token (valid 10 minutes, tied to that plan). Show the plan to\nthe user and get an explicit yes before the second step. Then call with dry_run=false and\nthe confirm_token. If the host can ask the user directly, the user is asked again and a\nno cancels. A backup tarball is written first. This release only stamps the database\nschema; it does not copy profile data. The tool takes no secrets.\nError codes: unsupported_action, migration_confirm_required, migration_declined,\nmigration_failed.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "default": "legacy_to_db",
+          "type": "string"
+        },
+        "dry_run": {
+          "default": true,
+          "type": "boolean"
+        },
+        "confirm_token": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "type": "object"
+    }
   }
 }
