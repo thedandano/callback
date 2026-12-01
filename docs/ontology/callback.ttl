@@ -1,0 +1,380 @@
+@prefix cb:   <https://github.com/thedandano/callback/ontology#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix dct:  <http://purl.org/dc/terms/> .
+
+# Callback domain ontology.
+# Sources of truth: callback/models/*.py, callback/services/scorer.py, CLAUDE.md, and
+# openspec/changes/multi-machine-storage/design.md (terms marked cb:lifecycle "proposed").
+# Keep it in step with the code: add a term here in the same PR that adds the model.
+
+<https://github.com/thedandano/callback/ontology>
+    a owl:Ontology ;
+    rdfs:label "Callback ontology" ;
+    dct:description "Shared vocabulary for callback: the candidate profile, job postings, tailoring runs, scoring, the application ledger, the MCP protocol surface, and storage." ;
+    owl:versionInfo "0.1.0" ;
+    dct:created "2026-11-30"^^xsd:date .
+
+cb:lifecycle a owl:AnnotationProperty ;
+    rdfs:label "lifecycle" ;
+    rdfs:comment "\"current\" (in the code today) or \"proposed\" (in an open design change). Unmarked terms are current." .
+
+cb:codeRef a owl:AnnotationProperty ;
+    rdfs:label "code reference" ;
+    rdfs:comment "Where the term lives in the code, as module.Class or a file path." .
+
+#################################################################
+# Profile: who the candidate is and what they can prove
+#################################################################
+
+cb:Candidate a owl:Class ;
+    rdfs:label "Candidate" ;
+    rdfs:comment "The one person using callback. Everything else belongs to them." .
+
+cb:ResumeLabel a owl:Class ;
+    rdfs:label "Resume label" ;
+    rdfs:comment "Name of a registered resume, such as 'primary'. Scopes the profile wiki." .
+
+cb:SourceResume a owl:Class ;
+    rdfs:label "Source resume" ;
+    rdfs:comment "The candidate's original resume file (pdf, docx, txt, md), kept as-is." ;
+    cb:codeRef "callback/repositories/resumes.py" .
+
+cb:ProfileWiki a owl:Class ;
+    rdfs:label "Profile wiki" ;
+    rdfs:comment "All pages for one resume label. The source of truth for the profile." ;
+    cb:codeRef "callback/repositories/wiki.py#WikiStore" .
+
+cb:WikiPage a owl:Class ;
+    rdfs:label "Wiki page" ;
+    rdfs:comment "One page of the profile wiki, identified by a page id such as experience/story-007.md." .
+
+cb:IndexPage a owl:Class ;
+    rdfs:subClassOf cb:WikiPage ;
+    rdfs:label "Index page" ;
+    rdfs:comment "index.md: the overview page, rebuilt by compile_profile." .
+
+cb:SectionsPage a owl:Class ;
+    rdfs:subClassOf cb:WikiPage ;
+    rdfs:label "Sections page" ;
+    rdfs:comment "sections.json: the parsed resume sections used for scoring and tailoring." .
+
+cb:ExperiencePage a owl:Class ;
+    rdfs:subClassOf cb:WikiPage ;
+    rdfs:label "Experience page" ;
+    rdfs:comment "A page under experience/: one employer, project, or story." .
+
+cb:Story a owl:Class ;
+    rdfs:subClassOf cb:ExperiencePage ;
+    rdfs:label "Story" ;
+    rdfs:comment "A behavioral story told as Situation, Behavior and Impact. It is the evidence for skills." ;
+    cb:codeRef "callback.models.profile.CreatedStory" .
+
+cb:Skill a owl:Class ;
+    rdfs:label "Skill" ;
+    rdfs:comment "A named ability, such as 'Kubernetes'. A skill counts as proven only when a story demonstrates it." .
+
+cb:OrphanedSkill a owl:Class ;
+    rdfs:subClassOf cb:Skill ;
+    rdfs:label "Orphaned skill" ;
+    rdfs:comment "A skill the candidate claims that no story demonstrates yet. It prompts create_story." ;
+    cb:codeRef "callback.models.profile.OrphanedSkill" .
+
+cb:CompiledProfile a owl:Class ;
+    rdfs:label "Compiled profile" ;
+    rdfs:comment "A cache rebuilt from the wiki: the skills index, the stories, and the orphaned skills. It is never edited directly." ;
+    cb:codeRef "callback.models.profile.CompiledProfile" .
+
+cb:SearchPreferences a owl:Class ;
+    rdfs:label "Search preferences" ;
+    rdfs:comment "What jobs the candidate wants: roles, locations, work type, companies." ;
+    cb:codeRef "callback.models.preferences.SearchPreferences" .
+
+#################################################################
+# Jobs: what the employer asks for
+#################################################################
+
+cb:Company a owl:Class ;
+    rdfs:label "Company" .
+
+cb:Job a owl:Class ;
+    rdfs:label "Job" ;
+    rdfs:comment "One job posting, deduplicated by job key (normalized URL, or company plus title)." ;
+    cb:codeRef "ledger table jobs" .
+
+cb:JobDescription a owl:Class ;
+    rdfs:label "Job description (JD)" ;
+    rdfs:comment "The posting text, either fetched from the URL as markdown or pasted in." .
+
+cb:JDData a owl:Class ;
+    rdfs:label "Extracted job requirements" ;
+    rdfs:comment "Structured requirements the host agent extracts from a JD. callback validates them but never extracts them itself." ;
+    cb:codeRef "callback.models.jd_data.JDData" .
+
+cb:Keyword a owl:Class ;
+    rdfs:label "Keyword" ;
+    rdfs:comment "One atomic term a recruiter search or an AI screen would look for." .
+
+cb:RequiredKeyword a owl:Class ; rdfs:subClassOf cb:Keyword ; rdfs:label "Required keyword" .
+cb:PreferredKeyword a owl:Class ; rdfs:subClassOf cb:Keyword ; rdfs:label "Preferred keyword" .
+
+cb:KeywordGroup a owl:Class ;
+    rdfs:label "Keyword group (OR-group)" ;
+    rdfs:comment "Alternatives where any ONE member satisfies the requirement, for example 'AWS or GCP'." .
+
+cb:RequiredAnyGroup a owl:Class ; rdfs:subClassOf cb:KeywordGroup ; rdfs:label "Required-any group" .
+cb:PreferredAnyGroup a owl:Class ; rdfs:subClassOf cb:KeywordGroup ; rdfs:label "Preferred-any group" .
+
+cb:Responsibility a owl:Class ;
+    rdfs:label "Key responsibility" ;
+    rdfs:comment "A duty the role performs, extracted in the optional second pass. It is not scored." .
+
+cb:Seniority a owl:Class ;
+    rdfs:label "Seniority" ;
+    cb:codeRef "callback.models.jd_data.SUPPORTED_SENIORITIES" ;
+    owl:oneOf ( cb:Junior cb:Mid cb:Senior cb:Lead cb:Director cb:Unspecified ) .
+cb:Junior a cb:Seniority . cb:Mid a cb:Seniority . cb:Senior a cb:Seniority .
+cb:Lead a cb:Seniority . cb:Director a cb:Seniority . cb:Unspecified a cb:Seniority .
+
+#################################################################
+# Tailoring and scoring
+#################################################################
+
+cb:ApplySession a owl:Class ;
+    rdfs:label "Apply session" ;
+    rdfs:comment "One pass through the apply graph for one job. It pauses at host handoffs and is idle-deleted after 24 h." ;
+    cb:codeRef "callback.models.state.ApplyState" .
+
+cb:TailorRun a owl:Class ;
+    rdfs:label "Tailor run" ;
+    rdfs:comment "A finished apply session, recorded in the ledger with its scores and artifacts." ;
+    cb:codeRef "callback.models.ledger.RunRecord" .
+
+cb:TailoredResume a owl:Class ;
+    rdfs:label "Tailored resume" ;
+    rdfs:comment "The resume after the host's honest edits for one job. Facts are never invented." ;
+    cb:codeRef "callback.models.tailored_resume.TailoredResume" .
+
+cb:ResumePDF a owl:Class ;
+    rdfs:label "Resume PDF" ;
+    rdfs:comment "The rendered tailored resume, one per run." .
+
+cb:Score a owl:Class ;
+    rdfs:label "Score" ;
+    rdfs:comment "A deterministic 0-100 total. It is a lower bound on AI-screening retrievability and skim survival, not a guarantee." .
+
+cb:InitialScore a owl:Class ; rdfs:subClassOf cb:Score ; rdfs:label "Initial score" ; rdfs:comment "The score before tailoring." .
+cb:FinalScore a owl:Class ; rdfs:subClassOf cb:Score ; rdfs:label "Final score" ; rdfs:comment "The score of the rendered PDF after tailoring." .
+
+cb:ScoreDimension a owl:Class ;
+    rdfs:label "Score dimension" ;
+    rdfs:comment "One weighted part of the score. Each one stands in for a real hiring gate." ;
+    owl:oneOf ( cb:KeywordMatch cb:ExperienceFit cb:ImpactEvidence cb:ATSFormat cb:Readability ) .
+
+cb:HiringGate a owl:Class ;
+    rdfs:label "Hiring gate" ;
+    rdfs:comment "A real mechanism that rejects or ranks resumes. Every score dimension must stand in for one." ;
+    owl:oneOf ( cb:KeywordSearch cb:KnockoutFilter cb:ParseFailure cb:RecruiterSkim ) .
+
+cb:KeywordSearch a cb:HiringGate ; rdfs:label "Recruiter keyword / boolean search" .
+cb:KnockoutFilter a cb:HiringGate ; rdfs:label "Knockout filter on years or seniority" .
+cb:ParseFailure a cb:HiringGate ; rdfs:label "ATS parse failure" .
+cb:RecruiterSkim a cb:HiringGate ; rdfs:label "Recruiter skim" .
+
+cb:KeywordMatch a cb:ScoreDimension ; rdfs:label "KeywordMatch" ; cb:maxPoints 55 ; cb:proxiesGate cb:KeywordSearch .
+cb:ExperienceFit a cb:ScoreDimension ; rdfs:label "ExperienceFit" ; cb:maxPoints 15 ; cb:proxiesGate cb:KnockoutFilter .
+cb:ImpactEvidence a cb:ScoreDimension ; rdfs:label "ImpactEvidence" ; cb:maxPoints 10 ; cb:proxiesGate cb:RecruiterSkim .
+cb:ATSFormat a cb:ScoreDimension ; rdfs:label "ATSFormat" ; cb:maxPoints 10 ; cb:proxiesGate cb:ParseFailure .
+cb:Readability a cb:ScoreDimension ; rdfs:label "Readability" ; cb:maxPoints 10 ; cb:proxiesGate cb:RecruiterSkim .
+
+#################################################################
+# Ledger: the application history
+#################################################################
+
+cb:Ledger a owl:Class ;
+    rdfs:label "Ledger" ;
+    rdfs:comment "The append-only history of jobs, runs and status events. History is never overwritten." ;
+    cb:codeRef "callback/repositories/ledger.py" .
+
+cb:StatusEvent a owl:Class ;
+    rdfs:label "Status event" ;
+    rdfs:comment "One dated status change for a job, such as 'Applied' or 'Rejected', with its source and an optional note." ;
+    cb:codeRef "callback.models.ledger.StatusUpdate" .
+
+cb:ContactEvent a owl:Class ;
+    rdfs:subClassOf cb:StatusEvent ;
+    rdfs:label "Contact event" ;
+    rdfs:comment "A status event that counts for EDD reporting: the note starts with 'Contact method:', or the status starts with 'Applied' or 'Already applied'." .
+
+#################################################################
+# Protocol: how the host agent drives callback
+#################################################################
+
+cb:HostAgent a owl:Class ;
+    rdfs:label "Host agent" ;
+    rdfs:comment "The AI assistant (Claude, Codex) that calls callback over MCP and does all the language reasoning." .
+
+cb:Tool a owl:Class ;
+    rdfs:label "MCP tool" ;
+    rdfs:comment "One callable operation callback exposes, such as load_jd or submit_tailor." .
+
+cb:Graph a owl:Class ;
+    rdfs:label "LangGraph state graph" ;
+    owl:oneOf ( cb:ApplyGraph cb:ProfileGraph ) .
+cb:ApplyGraph a cb:Graph ; rdfs:label "Apply graph" .
+cb:ProfileGraph a cb:Graph ; rdfs:label "Profile graph" .
+
+cb:Handoff a owl:Class ;
+    rdfs:label "Host handoff" ;
+    rdfs:comment "A point where a graph pauses so the host can reason, then resumes on the next tool call." .
+
+cb:Envelope a owl:Class ;
+    rdfs:label "Reply envelope" ;
+    rdfs:comment "The JSON every tool returns: ok (status, data, workflow) or err (stage, code, message, retriable)." ;
+    cb:codeRef "callback/models/envelope.py" .
+
+cb:Notice a owl:Class ;
+    rdfs:label "Notice" ;
+    rdfs:comment "A message in a reply that the host must pass on to the user, such as 'a storage migration is available'." ;
+    cb:lifecycle "proposed" .
+
+#################################################################
+# Storage (multi-machine-storage proposal)
+#################################################################
+
+cb:Store a owl:Class ;
+    rdfs:label "Store" ;
+    rdfs:comment "Where callback keeps durable data." ;
+    cb:lifecycle "proposed" .
+
+cb:StorageMode a owl:Class ;
+    rdfs:label "Storage mode" ;
+    owl:oneOf ( cb:LocalMode cb:RemoteMode ) ;
+    cb:lifecycle "proposed" .
+cb:LocalMode a cb:StorageMode ; rdfs:label "local" ; rdfs:comment "SQLite ledger.db plus local folders. The default, with no network." .
+cb:RemoteMode a cb:StorageMode ; rdfs:label "remote" ; rdfs:comment "Postgres plus an S3-compatible bucket, shared by the candidate's machines." .
+
+cb:Port a owl:Class ;
+    rdfs:label "Port" ;
+    rdfs:comment "A storage interface (a Python Protocol) that callers depend on." ;
+    owl:oneOf ( cb:ProfileRepo cb:LedgerRepo cb:BlobStore ) ;
+    cb:lifecycle "proposed" .
+cb:ProfileRepo a cb:Port ; rdfs:label "ProfileRepo" .
+cb:LedgerRepo a cb:Port ; rdfs:label "LedgerRepo" .
+cb:BlobStore a cb:Port ; rdfs:label "BlobStore" .
+
+cb:Adapter a owl:Class ;
+    rdfs:label "Adapter" ;
+    rdfs:comment "A concrete implementation of a port for one kind of store." ;
+    cb:lifecycle "proposed" .
+
+cb:Blob a owl:Class ;
+    rdfs:label "Blob" ;
+    rdfs:comment "A binary file addressed by a key, such as a source resume or a resume PDF." ;
+    cb:lifecycle "proposed" .
+
+cb:Migration a owl:Class ;
+    rdfs:label "Migration" ;
+    rdfs:comment "A change to stored data or its shape. It is only ever started by the candidate from the CLI, previewed, backed up, verified and reported." ;
+    cb:lifecycle "proposed" .
+
+cb:Backup a owl:Class ;
+    rdfs:label "Backup" ;
+    rdfs:comment "The tarball of all local data written before a migration." ;
+    cb:lifecycle "proposed" .
+
+cb:SourceResume rdfs:subClassOf cb:Blob .
+cb:ResumePDF rdfs:subClassOf cb:Blob .
+
+#################################################################
+# Object properties
+#################################################################
+
+cb:ownsLabel a owl:ObjectProperty ; rdfs:domain cb:Candidate ; rdfs:range cb:ResumeLabel ; rdfs:label "owns label" .
+cb:hasSourceResume a owl:ObjectProperty, owl:FunctionalProperty ; rdfs:domain cb:ResumeLabel ; rdfs:range cb:SourceResume ; rdfs:label "has source resume" .
+cb:hasWiki a owl:ObjectProperty, owl:FunctionalProperty ; rdfs:domain cb:ResumeLabel ; rdfs:range cb:ProfileWiki ; rdfs:label "has wiki" .
+cb:hasPage a owl:ObjectProperty ; rdfs:domain cb:ProfileWiki ; rdfs:range cb:WikiPage ; rdfs:label "has page" .
+cb:demonstrates a owl:ObjectProperty ; rdfs:domain cb:Story ; rdfs:range cb:Skill ; rdfs:label "demonstrates" .
+cb:primarySkill a owl:ObjectProperty, owl:FunctionalProperty ; rdfs:subPropertyOf cb:demonstrates ; rdfs:domain cb:Story ; rdfs:range cb:Skill ; rdfs:label "primary skill" .
+cb:claims a owl:ObjectProperty ; rdfs:domain cb:Candidate ; rdfs:range cb:Skill ; rdfs:label "claims" .
+cb:compiledFrom a owl:ObjectProperty ; rdfs:domain cb:CompiledProfile ; rdfs:range cb:ProfileWiki ; rdfs:label "compiled from" .
+cb:hasPreferences a owl:ObjectProperty, owl:FunctionalProperty ; rdfs:domain cb:Candidate ; rdfs:range cb:SearchPreferences ; rdfs:label "has preferences" .
+
+cb:atCompany a owl:ObjectProperty, owl:FunctionalProperty ; rdfs:domain cb:Job ; rdfs:range cb:Company ; rdfs:label "at company" .
+cb:describedBy a owl:ObjectProperty ; rdfs:domain cb:Job ; rdfs:range cb:JobDescription ; rdfs:label "described by" .
+cb:extractedAs a owl:ObjectProperty ; rdfs:domain cb:JobDescription ; rdfs:range cb:JDData ; rdfs:label "extracted as" .
+cb:requires a owl:ObjectProperty ; rdfs:domain cb:JDData ; rdfs:range cb:RequiredKeyword ; rdfs:label "requires" .
+cb:prefers a owl:ObjectProperty ; rdfs:domain cb:JDData ; rdfs:range cb:PreferredKeyword ; rdfs:label "prefers" .
+cb:hasGroup a owl:ObjectProperty ; rdfs:domain cb:JDData ; rdfs:range cb:KeywordGroup ; rdfs:label "has group" .
+cb:hasMember a owl:ObjectProperty ; rdfs:domain cb:KeywordGroup ; rdfs:range cb:Keyword ; rdfs:label "has member" .
+cb:hasResponsibility a owl:ObjectProperty ; rdfs:domain cb:JDData ; rdfs:range cb:Responsibility ; rdfs:label "has responsibility" .
+cb:seniority a owl:ObjectProperty, owl:FunctionalProperty ; rdfs:domain cb:JDData ; rdfs:range cb:Seniority ; rdfs:label "seniority" .
+cb:matchesSkill a owl:ObjectProperty ; rdfs:domain cb:Keyword ; rdfs:range cb:Skill ; rdfs:label "matches skill" ; rdfs:comment "A keyword is honestly covered only when the candidate has a matching skill with evidence." .
+
+cb:forJob a owl:ObjectProperty, owl:FunctionalProperty ; rdfs:domain cb:TailorRun ; rdfs:range cb:Job ; rdfs:label "for job" .
+cb:fromSession a owl:ObjectProperty, owl:FunctionalProperty ; rdfs:domain cb:TailorRun ; rdfs:range cb:ApplySession ; rdfs:label "from session" .
+cb:usedLabel a owl:ObjectProperty, owl:FunctionalProperty ; rdfs:domain cb:ApplySession ; rdfs:range cb:ResumeLabel ; rdfs:label "used label" .
+cb:produced a owl:ObjectProperty ; rdfs:domain cb:TailorRun ; rdfs:range cb:TailoredResume ; rdfs:label "produced" .
+cb:renderedAs a owl:ObjectProperty, owl:FunctionalProperty ; rdfs:domain cb:TailoredResume ; rdfs:range cb:ResumePDF ; rdfs:label "rendered as" .
+cb:scoreBefore a owl:ObjectProperty, owl:FunctionalProperty ; rdfs:domain cb:TailorRun ; rdfs:range cb:InitialScore ; rdfs:label "score before" .
+cb:scoreAfter a owl:ObjectProperty, owl:FunctionalProperty ; rdfs:domain cb:TailorRun ; rdfs:range cb:FinalScore ; rdfs:label "score after" .
+cb:uncovered a owl:ObjectProperty ; rdfs:domain cb:TailorRun ; rdfs:range cb:Keyword ; rdfs:label "uncovered" ; rdfs:comment "A keyword gap the candidate cannot honestly fill. It is surfaced, never papered over." .
+cb:proxiesGate a owl:ObjectProperty ; rdfs:domain cb:ScoreDimension ; rdfs:range cb:HiringGate ; rdfs:label "proxies gate" .
+
+cb:records a owl:ObjectProperty ; rdfs:domain cb:Ledger ; rdfs:range [ owl:unionOf ( cb:Job cb:TailorRun cb:StatusEvent ) ] ; rdfs:label "records" .
+cb:hasStatusEvent a owl:ObjectProperty ; rdfs:domain cb:Job ; rdfs:range cb:StatusEvent ; rdfs:label "has status event" .
+
+cb:calls a owl:ObjectProperty ; rdfs:domain cb:HostAgent ; rdfs:range cb:Tool ; rdfs:label "calls" .
+cb:drives a owl:ObjectProperty ; rdfs:domain cb:Tool ; rdfs:range cb:Graph ; rdfs:label "drives" .
+cb:pausesAt a owl:ObjectProperty ; rdfs:domain cb:Graph ; rdfs:range cb:Handoff ; rdfs:label "pauses at" .
+cb:returns a owl:ObjectProperty ; rdfs:domain cb:Tool ; rdfs:range cb:Envelope ; rdfs:label "returns" .
+cb:carries a owl:ObjectProperty ; rdfs:domain cb:Envelope ; rdfs:range cb:Notice ; rdfs:label "carries" ; cb:lifecycle "proposed" .
+
+cb:inMode a owl:ObjectProperty, owl:FunctionalProperty ; rdfs:domain cb:Store ; rdfs:range cb:StorageMode ; rdfs:label "in mode" ; cb:lifecycle "proposed" .
+cb:implements a owl:ObjectProperty ; rdfs:domain cb:Adapter ; rdfs:range cb:Port ; rdfs:label "implements" ; cb:lifecycle "proposed" .
+cb:backedBy a owl:ObjectProperty ; rdfs:domain cb:Adapter ; rdfs:range cb:Store ; rdfs:label "backed by" ; cb:lifecycle "proposed" .
+cb:storedVia a owl:ObjectProperty ; rdfs:range cb:Port ; rdfs:label "stored via" ; rdfs:comment "Which port persists a given kind of data." ; cb:lifecycle "proposed" .
+cb:migratesFrom a owl:ObjectProperty ; rdfs:domain cb:Migration ; rdfs:range cb:Store ; rdfs:label "migrates from" ; cb:lifecycle "proposed" .
+cb:migratesTo a owl:ObjectProperty ; rdfs:domain cb:Migration ; rdfs:range cb:Store ; rdfs:label "migrates to" ; cb:lifecycle "proposed" .
+cb:precededByBackup a owl:ObjectProperty, owl:FunctionalProperty ; rdfs:domain cb:Migration ; rdfs:range cb:Backup ; rdfs:label "preceded by backup" ; cb:lifecycle "proposed" .
+
+#################################################################
+# Datatype properties
+#################################################################
+
+cb:labelName a owl:DatatypeProperty, owl:FunctionalProperty ; rdfs:domain cb:ResumeLabel ; rdfs:range xsd:string ; rdfs:label "label name" .
+cb:pageId a owl:DatatypeProperty, owl:FunctionalProperty ; rdfs:domain cb:WikiPage ; rdfs:range xsd:string ; rdfs:label "page id" .
+cb:storyId a owl:DatatypeProperty, owl:FunctionalProperty ; rdfs:domain cb:Story ; rdfs:range xsd:string ; rdfs:label "story id" ; rdfs:comment "Like story-007. Unique per label." .
+cb:situation a owl:DatatypeProperty ; rdfs:domain cb:Story ; rdfs:range xsd:string ; rdfs:label "situation" .
+cb:behavior a owl:DatatypeProperty ; rdfs:domain cb:Story ; rdfs:range xsd:string ; rdfs:label "behavior" .
+cb:impact a owl:DatatypeProperty ; rdfs:domain cb:Story ; rdfs:range xsd:string ; rdfs:label "impact" .
+cb:jobKey a owl:DatatypeProperty, owl:FunctionalProperty ; rdfs:domain cb:Job ; rdfs:range xsd:string ; rdfs:label "job key" .
+cb:url a owl:DatatypeProperty ; rdfs:domain cb:Job ; rdfs:range xsd:anyURI ; rdfs:label "url" .
+cb:title a owl:DatatypeProperty ; rdfs:domain cb:Job ; rdfs:range xsd:string ; rdfs:label "title" .
+cb:salaryRange a owl:DatatypeProperty ; rdfs:domain cb:Job ; rdfs:range xsd:string ; rdfs:label "salary range" .
+cb:requiredYears a owl:DatatypeProperty ; rdfs:domain cb:JDData ; rdfs:range xsd:decimal ; rdfs:label "required years" .
+cb:term a owl:DatatypeProperty, owl:FunctionalProperty ; rdfs:domain cb:Keyword ; rdfs:range xsd:string ; rdfs:label "term" .
+cb:sessionId a owl:DatatypeProperty, owl:FunctionalProperty ; rdfs:domain cb:ApplySession ; rdfs:range xsd:string ; rdfs:label "session id" .
+cb:total a owl:DatatypeProperty, owl:FunctionalProperty ; rdfs:domain cb:Score ; rdfs:range xsd:decimal ; rdfs:label "total" .
+cb:maxPoints a owl:DatatypeProperty, owl:FunctionalProperty ; rdfs:domain cb:ScoreDimension ; rdfs:range xsd:integer ; rdfs:label "max points" .
+cb:status a owl:DatatypeProperty, owl:FunctionalProperty ; rdfs:domain cb:StatusEvent ; rdfs:range xsd:string ; rdfs:label "status" .
+cb:recordedAt a owl:DatatypeProperty, owl:FunctionalProperty ; rdfs:domain cb:StatusEvent ; rdfs:range xsd:dateTime ; rdfs:label "recorded at" .
+cb:source a owl:DatatypeProperty, owl:FunctionalProperty ; rdfs:domain cb:StatusEvent ; rdfs:range xsd:string ; rdfs:label "source" .
+cb:note a owl:DatatypeProperty ; rdfs:domain cb:StatusEvent ; rdfs:range xsd:string ; rdfs:label "note" .
+cb:pdfPath a owl:DatatypeProperty ; rdfs:domain cb:ResumePDF ; rdfs:range xsd:string ; rdfs:label "pdf path" ; rdfs:comment "A local file path on one machine." .
+cb:blobKey a owl:DatatypeProperty, owl:FunctionalProperty ; rdfs:domain cb:Blob ; rdfs:range xsd:string ; rdfs:label "blob key" ; rdfs:comment "Machine-independent address, e.g. applications/2026-11-30/acme-engineer/Name_Acme_Resume.pdf." ; cb:lifecycle "proposed" .
+cb:schemaRevision a owl:DatatypeProperty, owl:FunctionalProperty ; rdfs:domain cb:Store ; rdfs:range xsd:string ; rdfs:label "schema revision" ; cb:lifecycle "proposed" .
+
+#################################################################
+# Axioms: the North Star rules, stated where a reasoner can see them
+#################################################################
+
+cb:Story rdfs:subClassOf [ a owl:Restriction ; owl:onProperty cb:demonstrates ; owl:minCardinality "1"^^xsd:nonNegativeInteger ] .
+cb:KeywordGroup rdfs:subClassOf [ a owl:Restriction ; owl:onProperty cb:hasMember ; owl:minCardinality "2"^^xsd:nonNegativeInteger ] .
+cb:TailorRun rdfs:subClassOf [ a owl:Restriction ; owl:onProperty cb:forJob ; owl:cardinality "1"^^xsd:nonNegativeInteger ] .
+cb:Migration rdfs:subClassOf [ a owl:Restriction ; owl:onProperty cb:precededByBackup ; owl:cardinality "1"^^xsd:nonNegativeInteger ] .
+cb:InitialScore owl:disjointWith cb:FinalScore .
+cb:RequiredKeyword owl:disjointWith cb:PreferredKeyword .
+cb:LocalMode owl:differentFrom cb:RemoteMode .
