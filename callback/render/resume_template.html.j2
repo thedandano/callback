@@ -35,6 +35,9 @@
       margin: 0;
       color: #111;
       font-family: "Inter", sans-serif;
+      /* Inter's contextual alternates swap ( - + for glyphs with no Unicode mapping,
+         so parsers read them as garbage (C++ became C••). Plain glyphs only. */
+      font-feature-settings: "calt" 0;
       font-size: 11pt;
       line-height: 1.15;
     }
