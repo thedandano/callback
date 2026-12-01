@@ -16,13 +16,14 @@ from sqlalchemy import Engine, create_engine
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import ArgumentError
 
-from callback.repositories.ports import StorageError
+from callback.repositories.ports import StorageNotConfigured
 
 logger = logging.getLogger(__name__)
 
 CONNECT_TIMEOUT_S = 5
 DEFAULT_STATEMENT_TIMEOUT_S = 15
-_LOCAL_HOSTS = {"localhost", "127.0.0.1"}
+_LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+_FIX = "run `callback config storage remote`"
 _STRONG_SSL_MODES = {"require", "verify-ca", "verify-full"}
 _PSYCOPG_DRIVER = "postgresql+psycopg"
 
@@ -30,21 +31,26 @@ _PSYCOPG_DRIVER = "postgresql+psycopg"
 def _parse(url: str) -> URL:
     try:
         parsed = make_url(url)
-    except ArgumentError as exc:
+    except ArgumentError:
         # SQLAlchemy's own message quotes the whole string, password included.
-        raise StorageError("CALLBACK_DATABASE_URL is not a valid database URL") from exc
+        raise StorageNotConfigured(
+            f"CALLBACK_DATABASE_URL is not a valid database URL; {_FIX}"
+        ) from None
     if parsed.get_backend_name() != "postgresql":
-        raise StorageError("CALLBACK_DATABASE_URL must be a postgresql:// URL")
+        raise StorageNotConfigured(f"CALLBACK_DATABASE_URL must be a postgresql:// URL; {_FIX}")
     return parsed.set(drivername=_PSYCOPG_DRIVER)
 
 
-def _is_local(host: str | None) -> bool:
-    return host is None or host in _LOCAL_HOSTS  # no host: a unix socket on this machine
+def _is_local(parsed: URL) -> bool:
+    """Local only when the parsed host is exactly a loopback name and no `host=`/`hostaddr=`
+    query parameter can point the connection elsewhere. A missing host is not local."""
+    redirected = "host" in parsed.query or "hostaddr" in parsed.query
+    return parsed.host in _LOCAL_HOSTS and not redirected
 
 
 def _ssl_mode(parsed: URL) -> str | None:
     """The sslmode to connect with: None for a local host, else at least `require`."""
-    if _is_local(parsed.host):
+    if _is_local(parsed):
         return None
     requested = parsed.query.get("sslmode")
     if requested in _STRONG_SSL_MODES:

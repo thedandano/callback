@@ -27,7 +27,6 @@ from callback.repositories.adapters.sql import SqlProfile
 from callback.repositories.pg_engine import build_postgres_engine, redacted_target
 from callback.repositories.ports import (
     StorageConfigUnsafe,
-    StorageError,
     StorageNotConfigured,
     StorageSchemaNewer,
     StorageUnavailable,
@@ -45,6 +44,7 @@ from tests.fixtures_remote import (  # noqa: F401  (pytest fixtures)
     REMOTE_SECRET_KEY,
     clear_remote_caches,
     remote_env,
+    set_remote_env,
     unreachable_remote_env,
 )
 
@@ -121,12 +121,20 @@ def test_a_weaker_sslmode_is_raised_to_require_and_says_so(monkeypatch, caplog):
 @pytest.mark.parametrize(
     ("url", "message"),
     [
-        ("not a url but has pw hunter2", "CALLBACK_DATABASE_URL is not a valid database URL"),
-        ("mysql://u:hunter2@h/db", "CALLBACK_DATABASE_URL must be a postgresql:// URL"),
+        (
+            "not a url but has pw hunter2",
+            "CALLBACK_DATABASE_URL is not a valid database URL; "
+            "run `callback config storage remote`",
+        ),
+        (
+            "mysql://u:hunter2@h/db",
+            "CALLBACK_DATABASE_URL must be a postgresql:// URL; "
+            "run `callback config storage remote`",
+        ),
     ],
 )
 def test_a_bad_database_url_is_refused_without_echoing_it(url, message):
-    with pytest.raises(StorageError) as raised:
+    with pytest.raises(StorageNotConfigured) as raised:
         build_postgres_engine(url)
 
     assert (str(raised.value), "hunter2" in str(raised.value)) == (message, False)
@@ -536,3 +544,41 @@ def test_local_mode_still_writes_a_sandbox_pdf_once(tmp_path, monkeypatch):
 
     pdfs = sorted(str(p.relative_to(tmp_path)) for p in tmp_path.rglob("*.pdf"))
     assert pdfs == ["sandbox/Jane_Doe_Acme_Resume.pdf"]
+
+
+@pytest.mark.parametrize("url", ["not a url but has pw hunter2", "mysql://u:hunter2@h/db"])
+def test_a_bad_database_url_is_reported_by_the_tools_without_echoing_it(monkeypatch, url):
+    set_remote_env(monkeypatch, url)
+
+    reply = with_storage_notices(find_job)(company="Acme", title="Engineer")
+
+    error = reply["error"]
+    actual = (error["code"], error["retriable"], "hunter2" in json.dumps(reply))
+    assert actual == ("storage_not_configured", False, False)
+    assert "callback config storage remote" in error["message"]
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "postgresql://u:p@/app?host=db.example.com",
+        "postgresql://u:p@localhost/app?host=db.example.com",
+        "postgresql://u:p@localhost/app?hostaddr=10.0.0.5",
+        "postgresql://u:p@/app",
+        "postgresql://u:p@localhost.example.com/app",
+    ],
+)
+def test_only_an_exact_loopback_host_skips_tls(monkeypatch, url):
+    captured = _captured_engine_args(monkeypatch)
+
+    build_postgres_engine(url)
+
+    assert captured["connect_args"]["sslmode"] == "require"
+
+
+def test_ipv6_loopback_skips_tls(monkeypatch):
+    captured = _captured_engine_args(monkeypatch)
+
+    build_postgres_engine("postgresql://u:p@[::1]/app")
+
+    assert "sslmode" not in captured["connect_args"]
