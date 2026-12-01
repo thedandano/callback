@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import re
+from collections import defaultdict
 from pathlib import Path
+
+import pdfplumber
 
 from callback.models.section_map import (
     ContactInfo,
@@ -13,6 +16,7 @@ from callback.models.section_map import (
     SectionMap,
     SkillsSection,
 )
+from callback.services.pdf_actual_text import apply_actual_text
 
 MAX_FILE_BYTES = 10 * 1024 * 1024  # 10 MB
 
@@ -501,10 +505,6 @@ def extract(path: str | Path) -> str:
 
 
 def _extract_pdf(path: Path) -> str:
-    from collections import defaultdict
-
-    import pdfplumber
-
     def _normalize_pdf_word(text: str) -> str:
         # Some embedded fonts emit bullet glyphs as private-use codepoints.
         # Normalize them so downstream bullet parsing remains stable.
@@ -513,6 +513,7 @@ def _extract_pdf(path: Path) -> str:
     page_texts: list[str] = []
     with pdfplumber.open(path) as pdf:
         for page in pdf.pages:
+            apply_actual_text(page)
             # x_tolerance=2 handles PDFs with tight inter-word spacing (~2.6px)
             # that extract_text()'s default x_tolerance=3 merges into one token.
             words = page.extract_words(x_tolerance=2, y_tolerance=3)
