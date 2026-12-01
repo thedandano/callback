@@ -6,6 +6,7 @@ import logging
 import pytest
 
 from callback.graphs.apply.graph import build_apply_graph, make_config
+from callback.graphs.apply.scoring import input_identity
 from callback.models.state import ApplyState
 
 
@@ -207,6 +208,9 @@ class TestKeywordHandoffInterrupts:
                 "pref_group_unmatched": [],
                 "total": 10.0 * (100.0 / 85.0),
                 "scoring_engine_version": "v2",
+                "input_identity": input_identity(
+                    "John Doe\nSoftware Engineer\n10 years experience", VALID_JD_DATA, None
+                ),
             },
         }
 

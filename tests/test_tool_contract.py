@@ -79,7 +79,10 @@ def _write_sections(resume_label: str) -> None:
 
 def _normalise(value: object, tmp_path: Path) -> object:
     if isinstance(value, dict):
-        return {key: _normalise(item, tmp_path) for key, item in value.items()}
+        return {
+            key: "<sha256>" if key.endswith("_sha256") else _normalise(item, tmp_path)
+            for key, item in value.items()
+        }
     if isinstance(value, list):
         return [_normalise(item, tmp_path) for item in value]
     if isinstance(value, str):

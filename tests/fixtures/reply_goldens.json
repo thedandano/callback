@@ -131,7 +131,7 @@
     "workflow": {
       "phase": "tailor_evidence",
       "next_tool": "get_wiki_pages",
-      "host_task": "Use data.sections, data.score_gap, data.wiki_index, and data.tailor_instructions from the submit_keywords reply, plus the keywords returned here. Treat key_responsibilities as the employer's problems to solve first; map only keywords backed by dated experience, project evidence, or wiki stories; leave unsupported gaps uncovered \u2014 do not invent facts or keyword-stuff. Choose relevant wiki pages and prepare honest SectionMap edits. If the index already contains enough evidence, submit_tailor is also valid.",
+      "host_task": "Use data.sections, data.score_gap, data.wiki_index, and data.tailor_instructions from the submit_keywords reply, plus the keywords returned here. Treat key_responsibilities as the employer's problems to solve first; map only keywords backed by dated experience, project evidence, or wiki stories; leave unsupported gaps uncovered — do not invent facts or keyword-stuff. Choose relevant wiki pages and prepare honest SectionMap edits. If the index already contains enough evidence, submit_tailor is also valid.",
       "required_input": {
         "session_id": "<session_id>",
         "page_ids": [
@@ -197,7 +197,15 @@
           }
         ],
         "ats_input_suspect": true,
-        "scoring_engine_version": "v2"
+        "scoring_engine_version": "v2",
+        "input_identity": {
+          "text_sha256": "<sha256>",
+          "keywords_sha256": "<sha256>",
+          "config_sha256": "<sha256>",
+          "protocol_sha256": "<sha256>",
+          "scorer_sha256": "<sha256>",
+          "candidate_years": null
+        }
       },
       "report": {
         "before": {
