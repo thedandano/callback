@@ -389,9 +389,8 @@ Nothing moves on its own. Every step below is explicit, previews first, and writ
    `callback migrate --merge-into remote`. Jobs merge by `job_key`, runs by `session_id`, status
    events by identity. A story with a clashing id is renumbered (the report lists old and new
    ids). The index and compiled profile are rebuilt. Blobs with a clashing key and different
-   bytes get a `-machine-<hash>` suffix. Restart the host, then check `callback config status`
-   shows mode `remote`; if it still says `local`, run
-   `callback config env set CALLBACK_STORAGE remote` and restart again.
+   bytes get a `-machine-<hash>` suffix. After a verified merge it switches
+   `CALLBACK_STORAGE` to `remote` itself. Restart the host.
 4. **Back to local.** `callback migrate --to local`. It needs the remote at the current schema.
    An existing `ledger.db` is renamed `ledger.db.replaced-<time>`, not deleted.
 
@@ -418,7 +417,7 @@ returns the `pdf_key` for a job's latest run.
 Every migration writes `<data>/backups/pre-migrate-<UTC>.tar.gz` (mode 0600) before it changes
 anything. It holds a snapshot of `ledger.db` (jobs, runs, status events and, once migrated, the
 profile tables), `profile-wiki/`, the profile JSON files and `inputs/`. It does not hold
-application PDFs. If the backup fails the migration stops.
+application PDFs. If the backup fails the migration stops. A failed migration or move reports what it did, what it rolled back, the backup path and the next step to take.
 
 **Restoring the whole tarball rolls `ledger.db` back to the moment of the backup.** Every job, run,
 status event and story recorded since is lost. Before any restore, export what you have

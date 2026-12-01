@@ -231,9 +231,8 @@ If the remote is down, callback says so and stops. It never quietly writes to a 
 4. **Other machines.** Run `callback config storage remote` with the same settings, then
    `callback migrate` (it must run before a merge, even on a machine with no data). Add the
    machine's own jobs and stories with `callback migrate --merge-into remote --dry-run`, then
-   without `--dry-run`. Clashing story ids are renumbered and listed in the report. Restart your
-   client, then check `callback config status` shows mode `remote`. If it says `local`, run
-   `callback config env set CALLBACK_STORAGE remote` and restart again.
+   without `--dry-run`. Clashing story ids are renumbered and listed in the report. After a
+   verified merge it switches the mode to remote itself. Restart your client.
 5. **Back to local:** `callback migrate --to local`.
 
 `callback config storage` writes `~/.config/callback/env.json` with mode 0600. In remote mode
@@ -259,7 +258,8 @@ In remote mode it downloads the PDF from the bucket first.
 
 Every migration writes `~/.local/share/callback/backups/pre-migrate-<time>.tar.gz` (owner-only)
 before it changes anything. It holds a snapshot of the ledger, the profile files and your original
-resumes. It does not hold application PDFs.
+resumes. It does not hold application PDFs. If a migration or move fails, it tells you what it did, what
+it rolled back, the backup path and the next step.
 
 **Restoring the whole tarball rolls your ledger back to the moment of the backup.** Every job,
 run, status event and story recorded since is lost. Before restoring, export your ledger
