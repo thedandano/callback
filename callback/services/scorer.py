@@ -15,6 +15,8 @@ import unicodedata
 from dataclasses import dataclass, field
 from typing import Literal
 
+from callback.services.extractor import is_section_header
+
 SCORING_ENGINE_VERSION = "v2"
 
 # ── Regex patterns used for scoring ────────────────────────────────────────────
@@ -40,11 +42,14 @@ METRIC_RE = re.compile(
 
 # Tax-code section identifiers, e.g. 501(c)(3), 401(k), 403(b): organization
 # or plan names, not accomplishments, so their digits must not read as a metric.
-TAX_CODE_RE = re.compile(r"\b\d{3}\([a-z]\)(?:\(\d+\))?")
+TAX_CODE_RE = re.compile(r"(?i)\b\d{3}\([a-z]\)(?:\(\d+\))?")
 
-# A leading bullet glyph starts a new accomplishment; a line without one that
-# follows an open bullet is that bullet wrapped onto the next line.
-BULLET_MARKER_RE = re.compile(r"^[•▪◦‣·*–—-]")
+# A leading glyph (Word `o`, Google Docs ●○■, numbered lists) starts a new
+# accomplishment. A marker-less line that starts lowercase, right after an open
+# bullet, is that bullet wrapped onto the next line; anything else (company, title,
+# header, sentence-case text) is not. PDF text has no blank lines to rely on.
+BULLET_MARKER_RE = re.compile(r"^(?:[•●○■□▪◦‣▸►·*–—-]|o\s|\d+[.)]\s)")
+WRAP_CONTINUATION_RE = re.compile(r"^[a-z]")
 
 VERSION_RE = re.compile(r"(?i)\b[A-Za-z][A-Za-z0-9]*\s+\d+(?:\.\d+)+\b")
 YEAR_RE = re.compile(r"\b(?:19|20)\d{2}\b")
@@ -381,7 +386,7 @@ def _score_experience(
 
 
 def _logical_lines(resume_text: str) -> list[str]:
-    """Join wrapped bullet continuations; a blank, new marker or section header ends one."""
+    """Join wrapped bullet continuations; any other line ends the open bullet."""
     lines: list[str] = []
     in_bullet = False
     for raw in resume_text.splitlines():
@@ -390,16 +395,12 @@ def _logical_lines(resume_text: str) -> list[str]:
             in_bullet = False
             continue
         is_marker = bool(BULLET_MARKER_RE.match(line))
-        if in_bullet and not is_marker and not _is_section_header(line):
+        if in_bullet and not is_marker and WRAP_CONTINUATION_RE.match(line):
             lines[-1] = f"{lines[-1]} {line}"
             continue
         lines.append(line)
-        in_bullet = is_marker
+        in_bullet = is_marker and not is_section_header(line)
     return lines
-
-
-def _is_section_header(line: str) -> bool:
-    return any(pattern.match(line) for pattern in ATS_SECTION_PATTERNS)
 
 
 def _score_impact(resume_text: str, cfg: ScoringConfig) -> tuple[float, list[str]]:
