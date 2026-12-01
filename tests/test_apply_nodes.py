@@ -127,6 +127,7 @@ def test_render_names_pdf_from_candidate_and_company(tmp_path, monkeypatch):
     assert calls == [expected_path]
     assert result == {
         "pdf_path": expected_path,
+        "pdf_key": f"applications/2026-10-12/{folder.name}/{Path(expected_path).name}",
         "render_page_count": 1,
         "render_warnings": [],
         "artifact_dir": str(folder),
@@ -154,6 +155,7 @@ def test_render_proper_cases_uppercase_name_and_company(tmp_path, monkeypatch):
 
     assert result == {
         "pdf_path": expected_path,
+        "pdf_key": f"applications/2026-10-12/{folder.name}/{Path(expected_path).name}",
         "render_page_count": 1,
         "render_warnings": [],
         "artifact_dir": str(folder),
@@ -182,6 +184,7 @@ def test_render_redirects_to_output_dir(tmp_path, monkeypatch):
 
     assert result == {
         "pdf_path": expected_path,
+        "pdf_key": None,
         "render_page_count": 1,
         "render_warnings": [],
     }
@@ -603,6 +606,7 @@ def test_render_stores_the_folder_it_used(tmp_path, monkeypatch):
     folder = tmp_path / "2026-10-12" / "acme-engineer"
     assert render(state) == {
         "pdf_path": str(folder / "Jane_Doe_Acme_Resume.pdf"),
+        "pdf_key": "applications/2026-10-12/acme-engineer/Jane_Doe_Acme_Resume.pdf",
         "render_page_count": 1,
         "render_warnings": [],
         "artifact_dir": str(folder),

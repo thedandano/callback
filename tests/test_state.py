@@ -58,6 +58,7 @@ class TestApplyStateBasic:
             "tailored",
             "tailored_sections",
             "pdf_path",
+            "pdf_key",
             "output_dir",
             "artifact_dir",
             "render_page_count",

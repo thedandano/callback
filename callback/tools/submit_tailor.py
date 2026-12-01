@@ -17,7 +17,11 @@ from callback.tools.workflow import complete_workflow
 
 def _submit_tailor_artifacts(final: dict) -> dict:
     """This run's PDF and the ledger it was recorded in (one row keyed by session_id)."""
-    return {"pdf_path": final.get("pdf_path"), "ledger_path": str(paths.ledger_path())}
+    return {
+        "pdf_path": final.get("pdf_path"),
+        "pdf_key": final.get("pdf_key"),
+        "ledger_path": str(paths.ledger_path()),
+    }
 
 
 def _resolve_output_dir(output_dir: str | None, session_id: str) -> tuple[str | None, dict | None]:
@@ -134,6 +138,7 @@ def _submit_tailor_no_coverage(session_id: str, resolved_output_dir) -> dict:
             "edits_rejected": [],
             "uncovered_skills": [],
             "pdf_path": artifacts["pdf_path"],
+            "pdf_key": artifacts["pdf_key"],
             "ledger_path": artifacts["ledger_path"],
             "score_final": final.get("score_final"),
             "report": final.get("report"),
@@ -245,6 +250,7 @@ def _apply_tailor_edits(session_id, sections_dict, edits, output_dir=None):
             "edits_rejected": edits_rejected,
             "uncovered_skills": uncovered_skills,
             "pdf_path": artifacts["pdf_path"],
+            "pdf_key": artifacts["pdf_key"],
             "ledger_path": artifacts["ledger_path"],
             "score_final": final.get("score_final"),
             "report": final.get("report"),

@@ -28,6 +28,7 @@ _STALE_RETRY_KEYS = (
     "tailored",
     "tailored_sections",
     "pdf_path",
+    "pdf_key",
     "render_page_count",
     "render_warnings",
     "parsed_final",

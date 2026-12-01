@@ -156,6 +156,7 @@
         "Python"
       ],
       "pdf_path": "<tmp_path>/rendered/Jane_Dev_Co_Resume.pdf",
+      "pdf_key": null,
       "ledger_path": "<tmp_path>/ledger.db",
       "score_final": {
         "total": 78.82352941176471,
@@ -264,6 +265,7 @@
       "edits_rejected": [],
       "uncovered_skills": [],
       "pdf_path": null,
+      "pdf_key": null,
       "ledger_path": "<tmp_path>/ledger.db",
       "score_final": null,
       "report": {
