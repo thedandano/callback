@@ -121,6 +121,21 @@ uv run callback config status
 uv run callback config env list
 uv run callback config env set CALLBACK_TRACE_BACKEND langsmith
 uv run callback config env unset CALLBACK_TRACE_BACKEND
+
+# Storage mode and remote settings (moves no data)
+uv run callback config storage local|remote [--database-url URL] [--bucket B] [--prefix P] [--endpoint E]
+
+# Explicit storage migration: preview, then back up and copy (never runs on its own)
+uv run callback migrate --dry-run
+uv run callback migrate [--yes]
+uv run callback migrate --to remote|local [--dry-run] [--yes]
+uv run callback migrate --merge-into remote [--dry-run] [--yes]
+
+# Print where a run's PDF is, or copy it (downloads it first in remote mode)
+uv run callback pdf pull <job_key|session_id> [--to <dir>]
+
+# Local Postgres 17 + MinIO for the integration tests
+make test-remote
 uv run callback trace-check
 uv run callback trace-check --emit-test-trace
 
@@ -161,6 +176,8 @@ uv run pytest -m local evals/                          # E1 + E2 checks over the
 - `LOG_LEVEL`: Server log level.
 - `CALLBACK_LOG_PATH`: Override the server log file path.
 - `CALLBACK_APPS_DIR`: Override the root where application PDFs are written; each run gets `<root>/<YYYY-MM-DD>/<company-role-slug>/`. It moves only the PDFs, not the other data roots or the ledger. `submit_tailor`'s `output_dir` argument overrides it per call.
+- `CALLBACK_STORAGE`: `local` (default) or `remote`. Remote needs the six settings below and never falls back to local data (see Storage modes).
+- `CALLBACK_DATABASE_URL`, `CALLBACK_BLOB_BUCKET`, `CALLBACK_BLOB_PREFIX`, `CALLBACK_S3_ENDPOINT`, `CALLBACK_S3_ACCESS_KEY_ID`, `CALLBACK_S3_SECRET_ACCESS_KEY`: the remote settings. `callback config storage remote` writes them to `env.json` (mode 0600, hidden prompts for the three secrets). Remote mode refuses to start if `env.json` is readable by group or others (`storage_config_unsafe`).
 - `CALLBACK_FETCH_PAGE_TIMEOUT_MS`: Override the Playwright page-load timeout in milliseconds. Default: `30000`.
 - `CALLBACK_FETCH_OUTER_TIMEOUT_S`: Override the outer fetch timeout in seconds. Default: `35`.
 - `CALLBACK_TRACE_BACKEND`: Optional tracing backend. Set to `langsmith` to enable the LangSmith adapter.
@@ -308,6 +325,120 @@ When the user asks to use callback for a job, the host should follow the workflo
 
 The host owns keyword extraction and tailoring judgment. callback owns state, validation, rendering, scoring, and ledger recording.
 
+### Storage modes
+
+callback keeps one person's data in one of two places. Pick one per machine.
+
+- **Local (default).** Everything lives on this machine under `~/.local/share/callback`. Until
+  `callback migrate` runs, the profile is plain files (`profile-wiki/`, `compiled_profile.json`,
+  `accomplishments.json`, `preferences.json`) and the ledger is `ledger.db`. After it, the
+  profile lives in `ledger.db` too (tables `profile_page`, `profile_doc`, `resume`).
+- **Remote.** The profile and the ledger live in a Postgres database. Resumes and PDFs live in an
+  S3-compatible bucket (AWS S3, Cloudflare R2, MinIO). You host both yourself. callback never
+  runs a server and never calls a hosted service of its own. `docker/storage.yml` starts
+  Postgres 17 and MinIO for trying it out (throwaway passwords, bound to 127.0.0.1; `make
+  test-remote` uses it). For real use, point it at your own database and bucket. Create the
+  bucket first; callback does not.
+
+Remote mode never falls back to local data. If the database or bucket is down, tools reply
+`storage_unavailable` and nothing is written to the local copy. LangGraph session databases
+(the paused apply and profile runs) always stay in this machine's temp folder.
+
+#### Settings
+
+`callback config storage local|remote` writes them to `~/.config/callback/env.json`
+(`XDG_CONFIG_HOME` moves it). It moves no data. `remote` takes `--database-url` (no password in
+it), `--bucket`, `--prefix` (default `callback`) and `--endpoint` (empty means AWS). It asks for
+the database password, the S3 access key id and the S3 secret key with hidden prompts. The file
+is written with mode 0600. In remote mode callback refuses to start if the file can be read by
+group or others (`storage_config_unsafe`). Restart the MCP host after any change.
+
+| Variable | Meaning |
+|---|---|
+| `CALLBACK_STORAGE` | `local` (default) or `remote`. Any other value is an error, not local. |
+| `CALLBACK_DATABASE_URL` | `postgresql://user:password@host/db`. Required in remote mode. TLS is required unless the host is localhost. |
+| `CALLBACK_BLOB_BUCKET` | Bucket name. Required in remote mode. |
+| `CALLBACK_BLOB_PREFIX` | Key prefix inside the bucket, for example `callback`. Optional. |
+| `CALLBACK_S3_ENDPOINT` | Endpoint URL for R2 or MinIO. Empty means AWS. Plain `http://` is refused except for localhost. |
+| `CALLBACK_S3_ACCESS_KEY_ID` | Required in remote mode. |
+| `CALLBACK_S3_SECRET_ACCESS_KEY` | Required in remote mode. |
+
+`callback config status` shows the mode, the redacted target, the schema revision, whether a
+migration is pending, and the backups. Secrets are masked.
+
+#### Moving data
+
+Nothing moves on its own. Every step below is explicit, previews first, and writes a backup.
+
+1. **Old files into the database (one machine, local).** `callback migrate --dry-run`, then
+   `callback migrate` (add `--yes` to skip the prompt). It backs up, moves any stories still in
+   `accomplishments.json` onto pages, upgrades the schema, copies the profile into `ledger.db`,
+   checks every page by SHA-256, and renames the old files to `<name>.migrated-<time>`.
+   `inputs/` stays.
+2. **First machine to remote.** Create the bucket. Run `callback config storage remote`. Run
+   `callback migrate --to remote --dry-run`, then `callback migrate --to remote`. It copies rows,
+   resumes and every PDF it can find into the remote, verifies each by SHA-256, and switches
+   `CALLBACK_STORAGE` to `remote`. Nothing is deleted from the local side. Needs step 1 first.
+3. **Second and later machines.** Upgrade callback, then run `callback config storage remote`
+   with the same settings. If the machine has no data, that is all. If it has data, run
+   `callback migrate`, then `callback migrate --merge-into remote --dry-run` and
+   `callback migrate --merge-into remote`. Jobs merge by `job_key`, runs by `session_id`, status
+   events by identity. A story with a clashing id is renumbered (the report lists old and new
+   ids). The index and compiled profile are rebuilt. Blobs with a clashing key and different
+   bytes get a `-machine-<hash>` suffix.
+4. **Back to local.** `callback migrate --to local`. It needs the remote at the current schema.
+   An existing `ledger.db` is renamed `ledger.db.replaced-<time>`, not deleted.
+
+If the remote schema is older than this callback, replies carry `storage_migration_required`.
+Running `callback migrate --to remote` against a remote you already use upgrades only its schema.
+
+Upgrade every machine before switching any of them to remote. A callback from before this
+change does not know about remote mode.
+
+The `migrate_storage` tool does the same moves for a host agent (`action` is `legacy_to_db`,
+`to_remote`, `to_local` or `merge_into_remote`). It always dry-runs first and returns a plan plus a
+one-time `confirm_token` (10 minutes, tied to the plan). The real run needs that token, else
+`migration_confirm_required`. When the host supports elicitation it also asks the user yes or no.
+The tool never asks for secrets and never takes them as arguments: if the remote is not
+configured it replies `storage_not_configured` and the user runs `callback config storage
+remote` in a terminal. After any move the host must restart callback.
+
+`callback pdf pull <job_key|session_id> [--to <dir>]` prints where a run's PDF is, and copies it
+into `--to` when given. In remote mode it downloads the PDF from the bucket first. `find_job`
+returns the `pdf_key` for a job's latest run.
+
+#### Backup and restore
+
+Every migration writes `<data>/backups/pre-migrate-<UTC>.tar.gz` (mode 0600) before it changes
+anything. It holds `ledger.db`, `profile-wiki/`, the profile JSON files and `inputs/`. It does not
+hold application PDFs. If the backup fails the migration stops. To undo a migration on one machine:
+stop callback, restore the tarball over the data folder, and delete the `*.migrated-*` files (or
+rename them back). Until they are gone, the old file adapter refuses every call. Moving to remote
+deletes nothing locally, so undoing it means `callback config storage local` plus the restore.
+`callback uninstall --purge` deletes local data including `backups/`. It never touches remote
+data; drop the database and empty the bucket with your provider.
+
+#### What the host sees
+
+Notices ride on successful replies as `notices: [{code, message, user_action, severity}]`.
+Errors use stage `storage` unless noted.
+
+| Code | Kind | Meaning and what the host does |
+|---|---|---|
+| `storage_migration_available` | notice | Local data has not been through `callback migrate`. Tell the user. Offer `migrate_storage` (dry run first) or `callback migrate --dry-run`. |
+| `legacy_stories_pending` | notice | The count of stories still in `accomplishments.json`. Tailoring cannot see them until `callback migrate` moves them. Tools never move them. Tell the user. |
+| `storage_migration_required` | notice (action required) | Remote only. The remote schema is older than this callback. Reads still work. Tell the user to run `callback migrate --to remote`. |
+| `storage_migrated_restart` | error | `callback migrate` or a move ran while this server was alive. Not retriable. Tell the user to restart the MCP host. |
+| `storage_unavailable` | error | The database or bucket could not be reached after retries. Retriable. Nothing fell back to local. |
+| `storage_not_configured` | error | Remote mode is on but settings are missing, or the mode value is unknown. Tell the user to run `callback config storage remote`, then restart. |
+| `storage_config_unsafe` | error | `env.json` is readable by group or others. Tell the user to `chmod 600` it. |
+| `storage_schema_newer` | error | The database was migrated by a newer callback. Not retriable. Tell the user to upgrade callback on this machine. `check_update` still works. |
+| `migration_confirm_required` | error (stage `migrate`) | `migrate_storage` was called to apply without a valid token, or the token expired, was used, or the plan changed. Run a dry run, show it to the user, and use the new token. |
+| `storage_error` | error | Any other storage failure. Not retriable. Show the user the message. |
+
+`migrate_storage` can also reply `unsupported_action`, `migration_declined` (the user said no) and
+`migration_failed`, all in stage `migrate`.
+
 ### Apply graph (`graphs/apply/graph.py`, `graphs/apply/nodes/`)
 
 Linear graph with host handoff interrupts after `jd_fetch` and before `tailor`:
@@ -343,25 +474,28 @@ Interrupts: after `onboard`; before `create_story`. `compile_profile` and `creat
 (`type`, `title`, `job_title`, `tags`, `story_type`, `timestamp`) and a body of
 `# title` then `**Situation:**` / `**Behavior:**` / `**Impact:**` paragraphs.
 `compile_profile` reads every story page and rewrites only `index.md` and
-`compiled_profile.json` — once the one-time migration has run it never touches a story file, so hand edits to a
-story's body survive `compile_profile`. `accomplishments.json` holds only
-`onboard_text`; migration of any legacy stories out of the JSON and onto pages
-runs at the start of `onboard`, `compile_profile`, `create_story` and `parse_initial` only while the profile is still in files; `callback migrate` does it once, with a backup, and the database profile never runs it.
+`compiled_profile.json`; it never rewrites a story page. Where the pages live depends on the
+storage mode. Before `callback migrate` they are markdown files, so a hand edit to a story's body
+survives `compile_profile`. After it, and always in remote mode, they are rows in the database
+(`profile_page`); there is no supported way to edit one by hand, and the agent's tools only add
+stories. `accomplishments.json` (files only) holds `onboard_text` and any legacy stories.
+Tools never move legacy stories out of `accomplishments.json`; the nodes still call
+`ProfileRepo.migrate_legacy_stories`, which does nothing. Only `callback migrate` moves them
+(after a backup), and until then replies carry the `legacy_stories_pending` notice.
 
 Checkpointer DB: `<temp folder>/callback-<uid>/profile-sessions.db` (`paths.profile_db_path()`; the temp folder is `tempfile.gettempdir()`). Sessions idle more than 24 h are deleted when the DB is opened.
 State schema: `ProfileState` in `models/state.py`.
 
-### Silent migrations that already exist
+### Silent migrations
 
-Two migrations run without being asked and only log. Both predate the explicit `callback migrate`
-and are unchanged by it:
+One migration runs without being asked and only logs. It predates the explicit `callback migrate`
+and is unchanged by it:
 
-- `story_migration.migrate_legacy_stories` runs inside `parse_initial`, `onboard`, `compile_profile`
-  and `create_story` while the profile is still in files (through `ProfileRepo.migrate_legacy_stories`;
-  the database profile does nothing). `callback migrate` runs it explicitly. It moves legacy
-  `created_stories` out of `accomplishments.json` onto pages.
 - `session_store._migrate_legacy` moves session databases from old folders into the current one on
   the same machine. Those databases can hold resume text, but nothing leaves the machine.
+
+The old lazy story migration is gone from the tools. `callback migrate` is the only thing that moves
+stories out of `accomplishments.json`.
 
 ### JD Fetching (`services/jd_fetcher.py`)
 
