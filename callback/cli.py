@@ -36,7 +36,7 @@ from callback.repositories.storage import get_storage
 # TODO: upgrade to Python 3.15 and make this a `lazy import` (PEP 810) so CLI commands
 # other than `serve` stop loading FastMCP, LangGraph and Playwright at startup.
 from callback.server import run
-from callback.services import ledger_import
+from callback.services import ledger_import, pdf_pull
 from callback.services.plugin_install import PluginInstallError, install, resolve_targets
 
 app = typer.Typer(no_args_is_help=True)
@@ -45,6 +45,8 @@ env_app = typer.Typer(no_args_is_help=True)
 ledger_app = typer.Typer(no_args_is_help=True)
 app.add_typer(config_app, name="config")
 app.add_typer(ledger_app, name="ledger")
+pdf_app = typer.Typer(no_args_is_help=True)
+app.add_typer(pdf_app, name="pdf")
 config_app.add_typer(env_app, name="env")
 
 
@@ -841,6 +843,21 @@ def ledger_import_cmd(
         _run_ledger_imports(archives or [], record_csv, contacts_db)
     except (ValueError, StorageError, OSError) as exc:
         typer.echo(f"error: {exc} (the import is safe to re-run)", err=True)
+        raise typer.Exit(1) from exc
+
+
+@pdf_app.command("pull")
+def pdf_pull_cmd(
+    ref: Annotated[str, typer.Argument(help="A job_key or a session_id.")],
+    to: Annotated[Path | None, typer.Option("--to", help="Copy the PDF into this folder.")] = None,
+) -> None:
+    """Print where a run's PDF is, or copy it into --to."""
+    try:
+        with get_storage().ledger.connection() as conn:
+            source = pdf_pull.recorded_pdf_path(conn, ref)
+        typer.echo(str(pdf_pull.deliver_pdf(source, to)))
+    except (pdf_pull.PdfNotFoundError, StorageError, OSError) as exc:
+        typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc
 
 
