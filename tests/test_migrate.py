@@ -377,7 +377,7 @@ def test_dry_run_reply_tells_the_agent_to_get_a_yes(baseline_ledger):
 
 
 def test_unsupported_action_is_refused(baseline_ledger):
-    reply = _run(action="to_remote")
+    reply = _run(action="sideways")
 
     assert reply["error"]["code"] == "unsupported_action"
 

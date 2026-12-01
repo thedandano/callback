@@ -16,7 +16,6 @@ from collections.abc import Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Annotated, Any
-from urllib.parse import quote, urlsplit
 
 import typer
 from langsmith import Client
@@ -30,7 +29,7 @@ from callback.config.observability import (
     emit_trace_check_probe,
 )
 from callback.config.settings import ENV_NAME_RE
-from callback.repositories import migrate
+from callback.repositories import migrate, move, remote_config
 from callback.repositories.atomic import write_json_atomic, write_text_atomic
 from callback.repositories.ports import StorageError, StorageSchemaNewer
 from callback.repositories.storage import (
@@ -46,6 +45,7 @@ from callback.repositories.storage import (
 from callback.server import run
 from callback.services import ledger_import, pdf_pull
 from callback.services.plugin_install import PluginInstallError, install, resolve_targets
+from callback.services.profile_rebuild import rebuild_derived
 
 app = typer.Typer(no_args_is_help=True)
 config_app = typer.Typer(no_args_is_help=True)
@@ -678,44 +678,23 @@ def _check_endpoint(endpoint: str) -> None:
         raise ConfigError(f"S3 endpoint {problem}")
 
 
-def _check_database_url(url: str) -> None:
-    try:
-        scheme = urlsplit(url).scheme
-    except ValueError as exc:
-        raise ConfigError("database URL is not a valid URL") from exc
-    if scheme.split("+")[0] not in ("postgresql", "postgres"):
-        raise ConfigError("database URL must start with postgresql://")
-    parts = urlsplit(url)
-    if parts.password is not None or not parts.hostname or not parts.username:
-        raise ConfigError(
-            "database URL must look like scheme://user@host/db: "
-            "a user name, a host, and no password (you are prompted for it)"
-        )
-
-
-def _url_with_password(url: str, password: str) -> str:
-    parts = urlsplit(url)
-    netloc = f"{parts.username}:{quote(password, safe='')}@{parts.hostname}"
-    netloc += f":{parts.port}" if parts.port else ""
-    return parts._replace(netloc=netloc).geturl()
-
-
 def _remote_storage_settings(
     database_url: str | None, bucket: str | None, prefix: str, endpoint: str
 ) -> dict[str, str]:
     _check_endpoint(endpoint)
     url = database_url or typer.prompt("Database URL (without password)")
-    _check_database_url(url)
+    remote_config.check_database_url(url)
     password = typer.prompt("Database password", hide_input=True)
-    settings_out = {
-        "CALLBACK_DATABASE_URL": _url_with_password(url, password),
-        "CALLBACK_BLOB_BUCKET": bucket or typer.prompt("Blob bucket"),
-        "CALLBACK_BLOB_PREFIX": prefix,
-        "CALLBACK_S3_ENDPOINT": endpoint,
-        "CALLBACK_S3_ACCESS_KEY_ID": typer.prompt("S3 access key id", hide_input=True),
-        "CALLBACK_S3_SECRET_ACCESS_KEY": typer.prompt("S3 secret access key", hide_input=True),
-    }
-    return settings_out
+    bucket_name = bucket or typer.prompt("Blob bucket")
+    return remote_config.remote_env_values(
+        database_url=url,
+        password=password,
+        bucket=bucket_name,
+        prefix=prefix,
+        endpoint=endpoint,
+        access_key_id=typer.prompt("S3 access key id", hide_input=True),
+        secret_access_key=typer.prompt("S3 secret access key", hide_input=True),
+    )
 
 
 @config_app.command("storage")
@@ -1011,8 +990,45 @@ def pdf_pull_cmd(
         raise typer.Exit(1) from exc
 
 
-def _print_plan(plan: migrate.Plan) -> None:
+def _print_plan(plan: migrate.Plan | move.MovePlan) -> None:
     for key, value in plan.to_dict().items():
+        typer.echo(f"{key}: {value}")
+
+
+def _move_direction(to: str | None, merge_into: str | None) -> str | None:
+    """The move the flags ask for, or None for the plain profile migration."""
+    if to and merge_into:
+        raise ConfigError("use either --to or --merge-into, not both")
+    if to:
+        if to not in ("remote", "local"):
+            raise ConfigError("--to must be remote or local")
+        return f"to_{to}"
+    if merge_into:
+        if merge_into != "remote":
+            raise ConfigError("--merge-into must be remote")
+        return move.MERGE_INTO_REMOTE
+    return None
+
+
+def _run_move(direction: str, *, dry_run: bool, yes: bool) -> None:
+    try:
+        plan = move.make_plan(direction)
+        _print_plan(plan)
+        if dry_run or not plan.actions:
+            return
+        if not yes and not typer.confirm("Run this move? Nothing is deleted from the source."):
+            typer.echo("cancelled; nothing changed")
+            raise typer.Exit(1)
+        report = move.run(plan, rebuild=rebuild_derived)
+    except (
+        StorageError,
+        migrate.MigrationBackupError,
+        migrate.MigrationConfirmError,
+        OSError,
+    ) as exc:
+        typer.echo(f"error: {exc} (nothing was changed unless a backup path is shown)", err=True)
+        raise typer.Exit(1) from exc
+    for key, value in report.to_dict().items():
         typer.echo(f"{key}: {value}")
 
 
@@ -1022,12 +1038,30 @@ def migrate_cmd(
         bool, typer.Option("--dry-run", help="Print the plan and write nothing.")
     ] = False,
     yes: Annotated[bool, typer.Option("--yes", help="Skip the confirmation prompt.")] = False,
+    to: Annotated[
+        str | None,
+        typer.Option("--to", help="remote or local: copy all data and files to the other store."),
+    ] = None,
+    merge_into: Annotated[
+        str | None,
+        typer.Option("--merge-into", help="remote: add this machine's data to a shared remote."),
+    ] = None,
 ) -> None:
     """Back up, upgrade the schema, move the profile into the database, and verify it.
 
     Previews first; never runs on its own. Your profile files are renamed to
-    <name>.migrated-<time> once the copy checks out.
+    <name>.migrated-<time> once the copy checks out. With --to remote, --to local or
+    --merge-into remote it moves data between the local store and your remote one instead;
+    nothing is deleted from the source.
     """
+    try:
+        direction = _move_direction(to, merge_into)
+    except ConfigError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    if direction is not None:
+        _run_move(direction, dry_run=dry_run, yes=yes)
+        return
     try:
         plan = migrate.make_plan()
         _print_plan(plan)

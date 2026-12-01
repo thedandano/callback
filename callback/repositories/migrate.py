@@ -267,6 +267,26 @@ def read_remote_revision(engine: Engine) -> str | None:
         raise storage_error(exc) from exc
 
 
+def upgrade_engine(engine: Engine) -> str:
+    """Create or upgrade the schema on any engine (Postgres or SQLite) to head; return head.
+
+    A database that has the baseline tables but no revision is stamped 0001 first, as locally.
+    Raises `StorageSchemaNewer` for a revision this callback does not know.
+    """
+    revision = read_remote_revision(engine)
+    refuse_newer_schema(revision, "the target database")
+    config = Config()
+    config.set_main_option("script_location", str(_MIGRATIONS_DIR))
+    config.attributes["engine"] = engine
+    try:
+        if revision is None and inspect(engine).has_table("jobs"):
+            command.stamp(config, BASELINE_REVISION)
+        command.upgrade(config, "head")
+    except SQLAlchemyError as exc:
+        raise storage_error(exc) from exc
+    return head_revision()
+
+
 def detect() -> Detection:
     """Read the layout and schema stamp. Writes nothing; raises `StorageSchemaNewer` if too new."""
     ledger = paths.ledger_path()

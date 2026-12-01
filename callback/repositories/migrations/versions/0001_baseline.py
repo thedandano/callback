@@ -56,9 +56,18 @@ SCHEMA = (
 )
 
 
+def _for_dialect(statement: str) -> str:
+    """SQLite text as is; Postgres has no `ifnull` and needs a serial id to number new events."""
+    if op.get_bind().dialect.name != "postgresql":
+        return statement
+    return statement.replace("id INTEGER PRIMARY KEY", "id SERIAL PRIMARY KEY").replace(
+        "ifnull(", "coalesce("
+    )
+
+
 def upgrade() -> None:
     for statement in SCHEMA:
-        op.execute(statement)
+        op.execute(_for_dialect(statement))
 
 
 def downgrade() -> None:

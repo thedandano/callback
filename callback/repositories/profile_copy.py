@@ -223,7 +223,7 @@ def _verify(conn: Connection, source: LegacyProfile, blobs: BlobStore) -> None:
         )
 
 
-def _write_stamp(conn: Connection, stamped_at: str) -> None:
+def write_stamp(conn: Connection, stamped_at: str) -> None:
     statement = dialect_insert(conn, storage_meta).values(key=PROFILE_MIGRATED_AT, value=stamped_at)
     conn.execute(
         statement.on_conflict_do_update(
@@ -248,7 +248,7 @@ def copy_and_verify(
         for label, entry in source.resumes.items():
             upsert_resume(conn, label, entry.blob_key, entry.filename)
         _verify(conn, source, blobs)
-        _write_stamp(conn, stamped_at)
+        write_stamp(conn, stamped_at)
 
 
 def retirable_paths() -> list[Path]:
