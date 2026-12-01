@@ -268,11 +268,17 @@ run, status event and story recorded since is lost. Before restoring, export you
 - To go back to an older callback and keep your ledger, rename each `*.migrated-*` file back to
   its old name. Stories you added after the migration live only in the database, so the old
   version will not see them.
-- To undo a migration fully, stop callback, export first, restore the tarball over
-  `~/.local/share/callback/`, and delete the `*.migrated-*` files. To keep your current ledger,
-  extract with `--exclude ledger.db` instead.
-- To undo a move to remote, run `callback config storage local`. Nothing local was changed. Do
-  not restore the tarball for this.
+- To stay migrated, do nothing. This is the normal path.
+- To restore fully from the tarball, stop callback and export first (`export_ledger`, in `jobs`
+  and `events` modes) so you keep a record of what was added since. Restore the whole tarball over
+  `~/.local/share/callback/` and delete the `*.migrated-*` files. This rolls your ledger back to the
+  migration time. Do not restore it without `ledger.db`: callback would keep using the profile in
+  the database and ignore the restored files.
+- To undo a move to remote, run `callback migrate --to local --dry-run`, then
+  `callback migrate --to local`, then restart your client. New jobs and stories went to the remote,
+  so this copies them back. The old local ledger is kept as `ledger.db.replaced-<time>`.
+  `callback config storage local` refuses while remote is active. Do not restore the tarball for
+  this.
 
 ### What your assistant may tell you
 

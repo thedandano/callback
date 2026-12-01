@@ -32,11 +32,8 @@ def _problems() -> list[str]:
             found.append(f"set {name} to a scratch folder (it is unset or the default)")
     if os.environ.get("CALLBACK_STORAGE", "local").lower() == "remote":
         database = urlsplit(os.environ.get("CALLBACK_DATABASE_URL", "")).path.lstrip("/")
-        prefix = os.environ.get("CALLBACK_BLOB_PREFIX", "")
-        if not (_looks_like_test(database) or _looks_like_test(prefix)):
-            found.append(
-                "remote mode needs a database name or blob prefix containing 'smoke' or 'test'"
-            )
+        if not _looks_like_test(database):
+            found.append("remote mode needs a database name containing 'smoke' or 'test'")
     return found
 
 

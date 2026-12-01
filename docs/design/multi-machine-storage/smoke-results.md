@@ -19,8 +19,9 @@ Both scripts had gaps. Both are fixed in the same branch (scripts only, no produ
   false and that `compiled_profile` is in the reply.
 - `smoke_profile.py` does not make its own data folder (unlike `smoke_apply.py`), so the
   `XDG_*` variables must be set when you run it; the guard now enforces this.
-- The first remote run used prefix `callback`, which the guard now rejects. It was rerun with
-  `CALLBACK_BLOB_PREFIX=callback-smoke` (bucket `callback-smoke`) and the guard flags: both pass.
+- The first remote run used database `callback`, which the guard now rejects. It was rerun with
+  database `callback_smoke` (`CREATE DATABASE callback_smoke`), bucket `callback-smoke` and the
+  guard flags: both pass.
 
 ## Guard: scratch storage only
 
@@ -29,10 +30,10 @@ database and bucket). They now refuse to run unless all of this holds (`scripts/
 
 - `--scratch` is passed (or `CALLBACK_SMOKE_SCRATCH=1` is set).
 - `XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `XDG_STATE_HOME` are set and are not the defaults.
-- In remote mode, the database name or `CALLBACK_BLOB_PREFIX` contains `smoke` or `test`.
+- In remote mode, the database name contains `smoke` or `test` (a test blob prefix alone is not enough).
 
 Otherwise they print what is wrong and exit 2. The run below uses `--scratch` on both scripts.
-Checked: without the flag and XDG variables both refuse; remote mode with database `prod` refuses.
+Checked: without the flag and XDG variables both refuse; remote mode with database `prod` refuses, even with prefix `test`.
 
 ## Local mode
 

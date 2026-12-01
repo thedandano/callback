@@ -156,8 +156,9 @@ uv run pyright
 uv run lint-imports
 
 # Smoke scripts (end-to-end exercises against the graphs)
-uv run python scripts/smoke_apply.py
-uv run python scripts/smoke_profile.py
+# Smokes refuse to run on real data: set scratch XDG_* folders and pass --scratch (see scripts/_smoke_guard.py)
+uv run python scripts/smoke_apply.py --scratch
+uv run python scripts/smoke_profile.py --scratch
 
 # Evals (E3 runs in CI; E1/E2 need a host model and are marked `local`)
 uv run pytest -m "not local" evals/                    # E3 + check unit tests (CI)
@@ -349,7 +350,7 @@ Remote mode never falls back to local data. If the database or bucket is down, t
 `callback config storage local|remote` saves them to `~/.config/callback/env.json`
 (`XDG_CONFIG_HOME` moves it). It moves no data. `config storage remote` saves the remote settings
 only and leaves the mode alone; only `callback migrate --to remote` switches `CALLBACK_STORAGE`,
-after a verified copy. `config storage local` sets the mode back to local. `remote` takes
+after a verified copy. `config storage local` sets the mode back to local only while local is active; it refuses while remote is active (use `callback migrate --to local`). `remote` takes
 `--database-url` (no password in it), `--bucket`, `--prefix` (default `callback`) and `--endpoint`
 (empty means AWS). It asks for the database password, the S3 access key id and the S3 secret key
 with hidden prompts. The file is written with mode 0600. In remote mode callback refuses to start
@@ -426,13 +427,20 @@ status event and story recorded since is lost. Before any restore, export what y
 - **Go back to an older callback and keep the ledger.** Rename each `*.migrated-*` item back to
   its old name. The ledger needs no change. Stories created after the migration live only in the
   database and will not show up in the old version.
-- **Undo the migration completely on the new version.** Stop callback, export first, extract the
-  tarball over the data folder, and delete the `*.migrated-*` items (do not rename them back after
-  a restore; the originals are already back). To keep the current ledger, extract with
-  `--exclude ledger.db` and ask for a fresh `callback migrate` later.
+- **Stay migrated.** This is the normal path. Nothing else is needed.
+- **Full restore from the tarball.** Stop callback, then export first (`export_ledger` in `jobs` and
+  `events` modes) so you keep a record of what was added since the migration. Extract the whole
+  tarball over the data folder and delete the `*.migrated-*` items (do not rename them back after a
+  restore; the originals are already back). This rolls `ledger.db` back to the migration time. Do
+  not extract with `--exclude ledger.db`: the kept `ledger.db` still holds the migration stamp and
+  the profile tables, so callback keeps serving the profile from the database and ignores the
+  restored files.
 - Until the `*.migrated-*` items are renamed or deleted, the file adapter refuses every call.
-- **Undo a move to remote.** Nothing local was changed, so `callback config storage local` is
-  enough. Do not restore the `pre-migrate-*` tarball from step 1 for this; it also undoes step 1.
+- **Undo a move to remote.** New jobs and stories go to the remote after the move, so switching
+  the mode back would hide them. Run `callback migrate --to local --dry-run`, then
+  `callback migrate --to local`, then restart the MCP host. It copies the remote data back and keeps
+  the old `ledger.db` as `ledger.db.replaced-<time>`. `callback config storage local` refuses while
+  remote is active. Do not restore the `pre-migrate-*` tarball for this.
 
 `callback uninstall --purge` deletes local data including `backups/`. It never touches remote
 data; drop the database and empty the bucket with your provider.
@@ -446,7 +454,7 @@ Errors use stage `storage` unless noted.
 |---|---|---|
 | `storage_migration_available` | notice | Local data has not been through `callback migrate`. Tell the user. Offer `migrate_storage` (dry run first) or `callback migrate --dry-run`. |
 | `legacy_stories_pending` | notice | The count of stories still in `accomplishments.json`. Tailoring cannot see them until `callback migrate` moves them. Tools never move them. Tell the user. |
-| `storage_migration_required` | notice (action required) | Remote only. The remote schema is older than this callback. Reads still work. Tell the user to run `callback migrate --to remote`. |
+| `storage_migration_required` | notice (action required) | Remote only. The remote has no tables yet (profile and ledger calls fail until it is set up), or its schema is older than this callback (calls that need newer tables may fail). Tell the user to run `callback migrate --to remote`. |
 | `storage_migrated_restart` | error | `callback migrate` or a move ran while this server was alive. Not retriable. Tell the user to restart the MCP host. |
 | `storage_unavailable` | error | The database or bucket could not be reached after retries. Retriable. Nothing fell back to local. |
 | `storage_not_configured` | error | Remote mode is on but settings are missing, or the mode value is unknown. Tell the user to run `callback config storage remote`, then restart. |
