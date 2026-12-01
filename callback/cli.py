@@ -960,7 +960,8 @@ def pdf_pull_cmd(
 ) -> None:
     """Print where a run's PDF is, or copy it into --to."""
     try:
-        source = pdf_pull.recorded_pdf_path(get_storage().ledger, ref)
+        storage = get_storage()
+        source = pdf_pull.recorded_pdf_path(storage.ledger, storage.blobs, ref)
         typer.echo(str(pdf_pull.deliver_pdf(source, to)))
     except (pdf_pull.PdfNotFoundError, StorageError, OSError) as exc:
         typer.echo(f"error: {exc}", err=True)
@@ -979,7 +980,11 @@ def migrate_cmd(
     ] = False,
     yes: Annotated[bool, typer.Option("--yes", help="Skip the confirmation prompt.")] = False,
 ) -> None:
-    """Back up, then stamp the storage schema. Previews first; never runs on its own."""
+    """Back up, upgrade the schema, move the profile into the database, and verify it.
+
+    Previews first; never runs on its own. Your profile files are renamed to
+    <name>.migrated-<time> once the copy checks out.
+    """
     try:
         plan = migrate.make_plan()
         _print_plan(plan)

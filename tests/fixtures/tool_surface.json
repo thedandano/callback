@@ -251,7 +251,7 @@
     }
   },
   "set_search_preferences": {
-    "description": "Persist the user's job-search preferences.\n\nThis call fully replaces any stored preferences \u2014 omitted optional fields\nrevert to their defaults.",
+    "description": "Persist the user's job-search preferences.\n\nThis call fully replaces any stored preferences — omitted optional fields\nrevert to their defaults.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -276,7 +276,7 @@
     }
   },
   "get_wiki_pages": {
-    "description": "Batch-fetch wiki pages for a session's resume.\n\nThis tool exists because the wiki lives on the server's local filesystem and\nthe host LLM has no direct file access in an MCP context \u2014 it can only reach\nfiles through tools the server exposes. The host reads the index returned by\nsubmit_keywords, picks the relevant page paths, and fetches their content here.",
+    "description": "Batch-fetch wiki pages for a session's resume.\n\nThis tool exists because the wiki lives on the server's local filesystem and\nthe host LLM has no direct file access in an MCP context — it can only reach\nfiles through tools the server exposes. The host reads the index returned by\nsubmit_keywords, picks the relevant page paths, and fetches their content here.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -308,7 +308,7 @@
     }
   },
   "find_job": {
-    "description": "Check whether a job is already in callback's ledger (for dedupe before scoring or applying).\n\nPass the posting URL, or company and title for a pasted job description with no URL. A\nurl without http:// or https:// (e.g. a recruiter thread) is ignored for the lookup. A job\nseen under a different URL is still found when company and title match, but that is a\nweaker match (the same title can be two real postings): check matched_by ('key',\n'key_title_mismatch' when the URL matches but the stored title differs or is missing,\n'company_title', or\nnull) and confirm anything but 'key' before skipping. Returns found, job_key, company,\ntitle, stored URL, latest status with its date, and ever_applied (whether any status proves\nsubmission). To record a status on the job found by company+title, pass its job_key to\nrecord_status. When not found or the match is weak,\nand a company is given, company_jobs lists that company's other jobs (up to 20, newest\nfirst; each with job_key, url, title, status, status_date, ever_applied) so you can spot a\nsimilar title or a requisition id in a job_key URL.\nError codes: missing_job_identity, ledger_error.",
+    "description": "Check whether a job is already in callback's ledger (for dedupe before scoring or applying).\n\nPass the posting URL, or company and title for a pasted job description with no URL. A\nurl without http:// or https:// (e.g. a recruiter thread) is ignored for the lookup. A job\nseen under a different URL is still found when company and title match, but that is a\nweaker match (the same title can be two real postings): check matched_by ('key',\n'key_title_mismatch' when the URL matches but the stored title differs or is missing,\n'company_title', or\nnull) and confirm anything but 'key' before skipping. Returns found, job_key, company,\ntitle, stored URL, latest status with its date, ever_applied (whether any status proves\nsubmission), and pdf_key (the latest run's PDF key; null when unknown).\nTo record a status on the job found by company+title, pass its job_key to record_status.\nWhen not found or the match is weak, and a company is given, company_jobs\nlists that company's other jobs (up to 20, newest first; each with job_key, url, title,\nstatus, status_date, ever_applied) so you can spot a similar title or a requisition id in a\njob_key URL.\nError codes: missing_job_identity, ledger_error.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -483,7 +483,7 @@
     }
   },
   "migrate_storage": {
-    "description": "Move callback's storage to the new schema. Only run this when the user agrees.\n\nTwo steps. First call with dry_run=true (the default): it writes nothing and returns the\nplan plus a one-time confirm_token (valid 10 minutes, tied to that plan). Show the plan to\nthe user and get an explicit yes before the second step. Then call with dry_run=false and\nthe confirm_token. If the host can ask the user directly, the user is asked again and a\nno cancels. A backup tarball is written first. This release only stamps the database\nschema; it does not copy profile data. The tool takes no secrets.\nError codes: unsupported_action, migration_confirm_required, migration_declined,\nmigration_failed.",
+    "description": "Move callback's storage to the new schema. Only run this when the user agrees.\n\nTwo steps. First call with dry_run=true (the default): it writes nothing and returns the\nplan plus a one-time confirm_token (valid 10 minutes, tied to that plan). Show the plan to\nthe user and get an explicit yes before the second step. Then call with dry_run=false and\nthe confirm_token. If the host can ask the user directly, the user is asked again and a\nno cancels. A backup tarball is written first. The run then upgrades the database schema,\ncopies the profile (wiki pages, stories, documents, resume list) into the database,\nchecks the copy (count and SHA-256), and renames the old profile files to\n<name>.migrated-<time>. Restart callback afterwards (restart the MCP host). The tool\ntakes no secrets.\nError codes: unsupported_action, migration_confirm_required, migration_declined,\nmigration_failed.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

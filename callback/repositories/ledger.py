@@ -19,10 +19,23 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
 
-from sqlalchemy import Connection, Row, Table, delete, exists, func, or_, select, update
+from sqlalchemy import (
+    Column,
+    Connection,
+    Row,
+    Table,
+    delete,
+    exists,
+    func,
+    inspect,
+    null,
+    or_,
+    select,
+    update,
+)
 from sqlalchemy.dialects import postgresql, sqlite
 
-from callback.models.ledger import JobFields, JobNameMatch, RunRecord, StatusUpdate
+from callback.models.ledger import JobFields, JobNameMatch, RecordedPdf, RunRecord, StatusUpdate
 from callback.repositories.ledger_keys import (
     canonical_timestamp,
     clean_salary,
@@ -47,6 +60,7 @@ _RUN_COLUMNS = (
     "keywords",
     "tailored_resume_text",
     "pdf_path",
+    "pdf_key",
     "render_page_count",
     "render_warnings",
     "scores",
@@ -69,6 +83,35 @@ class UnknownJobError(Exception):
     def __init__(self, job_key: str):
         self.job_key = job_key
         super().__init__(f"no job with job_key: {job_key!r}")
+
+
+def _has_pdf_key(conn: Connection) -> bool:
+    """True once revision 0002 added `runs.pdf_key`; a ledger that never migrated lacks it."""
+    return any(column["name"] == "pdf_key" for column in inspect(conn).get_columns("runs"))
+
+
+def _pdf_key_column(conn: Connection) -> Column | Any:
+    """`runs.pdf_key`, or a NULL of that name when the ledger has not migrated."""
+    return runs.c.pdf_key if _has_pdf_key(conn) else null().label("pdf_key")
+
+
+def _storable(conn: Connection, values: dict[str, object]) -> dict[str, object]:
+    """The run values this ledger can hold: `pdf_key` goes only where the column exists."""
+    if _has_pdf_key(conn):
+        return values
+    rest = {name: value for name, value in values.items() if name != "pdf_key"}
+    if values.get("pdf_key") is not None:
+        _log.info(
+            json.dumps(
+                {
+                    "event": "ledger_pdf_key_not_stored",
+                    "session_id": values["session_id"],
+                    "reason": "runs.pdf_key does not exist until `callback migrate` runs",
+                    "pdf_key": values["pdf_key"],
+                }
+            )
+        )
+    return rest
 
 
 def _insert(conn: Connection, table: Table) -> Any:
@@ -202,6 +245,7 @@ def _run_values(run: RunRecord, key: str) -> dict[str, object]:
         "keywords": _json_or_null(run.keywords),
         "tailored_resume_text": run.tailored_resume_text,
         "pdf_path": run.pdf_path,
+        "pdf_key": run.pdf_key,
         "render_page_count": run.render_page_count,
         "render_warnings": json.dumps(run.render_warnings),
         "scores": json.dumps(run.scores),
@@ -219,11 +263,12 @@ def record_run(conn: Connection, run: RunRecord) -> None:
     _run_values(run, "")  # Serialize first so bad data fails before anything is written.
     with _write(conn):
         key = _upsert_run_job(conn, run)
-        statement = _insert(conn, runs).values(**_run_values(run, key))
+        values = _storable(conn, _run_values(run, key))
+        statement = _insert(conn, runs).values(**values)
         conn.execute(
             statement.on_conflict_do_update(
                 index_elements=[runs.c.session_id],
-                set_={name: statement.excluded[name] for name in _RUN_COLUMNS},
+                set_={name: statement.excluded[name] for name in _RUN_COLUMNS if name in values},
             )
         )
 
@@ -239,7 +284,7 @@ def record_imported_run_if_absent(conn: Connection, run: RunRecord) -> bool:
         if _run_exists(conn, run.session_id):
             return False
         key = _upsert_run_job(conn, run)
-        statement = _insert(conn, runs).values(**_run_values(run, key))
+        statement = _insert(conn, runs).values(**_storable(conn, _run_values(run, key)))
         inserted = statement.on_conflict_do_nothing(index_elements=[runs.c.session_id])
         return conn.execute(inserted.returning(runs.c.session_id)).first() is not None
 
@@ -621,6 +666,7 @@ _FIND_KEYS = [
     "job_key",
     "score_before",
     "score_after",
+    "pdf_key",
 ]
 _COMPANY_JOB_KEYS = ("job_key", "url", "title", "status", "status_date", "ever_applied")
 _COMPANY_JOBS_LIMIT = 20
@@ -674,7 +720,12 @@ def _score_total(scores_text: str | None, stage: str) -> object:
 def _latest_runs(conn: Connection, keys: list[str] | None = None) -> dict[str, Row]:
     """The newest run of each job (finalized_at, then session_id)."""
     query = select(
-        runs.c.job_key, runs.c.session_id, runs.c.finalized_at, runs.c.scores, runs.c.pdf_path
+        runs.c.job_key,
+        runs.c.session_id,
+        runs.c.finalized_at,
+        runs.c.scores,
+        runs.c.pdf_path,
+        _pdf_key_column(conn),
     )
     if keys is not None:
         query = query.where(runs.c.job_key.in_(keys))
@@ -833,6 +884,22 @@ def recorded_pdf_path(conn: Connection, ref: str) -> str | None:
     return max(with_path, key=lambda run: (run.finalized_at, run.session_id)).pdf_path
 
 
+def recorded_pdf(conn: Connection, ref: str) -> RecordedPdf | None:
+    """The key and path of the PDF of the run named by `ref` (a session_id), or of the latest run
+    of the job named by `ref` (a job_key) that has either. Latest means (finalized_at, session_id).
+    """
+    candidates = conn.execute(
+        select(
+            runs.c.session_id, runs.c.finalized_at, runs.c.pdf_path, _pdf_key_column(conn)
+        ).where(or_(runs.c.session_id == ref, runs.c.job_key == ref))
+    ).all()
+    with_pdf = [run for run in candidates if run.pdf_path or run.pdf_key]
+    if not with_pdf:
+        return None
+    best = max(with_pdf, key=lambda run: (run.finalized_at, run.session_id))
+    return RecordedPdf(best.pdf_key or None, best.pdf_path or None)
+
+
 def job_exists(conn: Connection, key: str) -> bool:
     return conn.execute(select(1).where(jobs.c.job_key == key)).first() is not None
 
@@ -899,6 +966,7 @@ def _find_row(conn: Connection, condition: Any, *, newest_job: bool) -> tuple | 
         job.job_key,
         _score_total(run.scores, "initial") if run else None,
         _score_total(run.scores, "final") if run else None,
+        run.pdf_key if run else None,
     )
 
 

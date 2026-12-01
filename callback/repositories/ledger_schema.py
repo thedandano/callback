@@ -3,6 +3,10 @@
 The SQLite DDL stays hand-written text so a ledger.db made here is what older callbacks made
 (and read) before. `metadata` describes the same three tables for SQLAlchemy Core queries and for
 building a fresh Postgres schema in tests; Alembic owns the real Postgres schema.
+
+`runs.pdf_key` and the profile tables arrive with revision 0002. The SQLite DDL below stays at
+baseline on purpose: a ledger only gets them when the user runs `callback migrate`, so code
+that touches them first checks they exist.
 """
 
 from __future__ import annotations
@@ -56,6 +60,7 @@ runs = Table(
     Column("keywords", Text),
     Column("tailored_resume_text", Text),
     Column("pdf_path", Text),
+    Column("pdf_key", Text),  # revision 0002; absent from a ledger that has not migrated
     Column("render_page_count", Integer),
     Column("render_warnings", Text),
     Column("scores", Text),
@@ -71,6 +76,35 @@ status_events = Table(
     Column("recorded_at", Text, nullable=False),
     Column("note", Text),
     Column("source", Text, nullable=False),
+)
+# Revision 0002. `content` is the raw text exactly as the file held it (review B3).
+profile_page = Table(
+    "profile_page",
+    metadata,
+    Column("resume_label", Text, primary_key=True),
+    Column("page_id", Text, primary_key=True),
+    Column("content", Text, nullable=False),
+    Column("updated_at", Text, nullable=False),
+)
+profile_doc = Table(
+    "profile_doc",
+    metadata,
+    Column("kind", Text, primary_key=True),
+    Column("content", Text, nullable=False),
+    Column("updated_at", Text, nullable=False),
+)
+resume = Table(
+    "resume",
+    metadata,
+    Column("label", Text, primary_key=True),
+    Column("blob_key", Text, nullable=False),
+    Column("filename", Text, nullable=False),
+)
+storage_meta = Table(
+    "storage_meta",
+    metadata,
+    Column("key", Text, primary_key=True),
+    Column("value", Text, nullable=False),
 )
 # One event per (job, status, time, source, note); a NULL note counts as ''. A bare
 # `ON CONFLICT DO NOTHING` on insert relies on this index.

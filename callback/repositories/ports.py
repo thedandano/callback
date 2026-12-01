@@ -14,7 +14,7 @@ from contextlib import AbstractContextManager
 from pathlib import Path
 from typing import Protocol
 
-from callback.models.ledger import JobFields, JobNameMatch, RunRecord, StatusUpdate
+from callback.models.ledger import JobFields, JobNameMatch, RecordedPdf, RunRecord, StatusUpdate
 from callback.models.preferences import SearchPreferences
 from callback.models.profile import CompiledProfile, CreatedStory
 
@@ -29,6 +29,10 @@ class StorageUnavailable(StorageError):  # noqa: N818 - name fixed by the design
 
 class StorageSchemaNewer(StorageError):  # noqa: N818 - name fixed by the design doc
     """The store was migrated by a newer callback; this machine must upgrade."""
+
+
+class StorageMigratedRestart(StorageError):  # noqa: N818 - name fixed by the design doc
+    """The profile moved into the database while this process ran; restart it (review B4)."""
 
 
 class BlobKeyError(ValueError):
@@ -50,6 +54,13 @@ class ProfileRepo(Protocol):
         ...
 
     def is_valid_page_id(self, resume_label: str, page_id: str) -> bool: ...
+
+    def migrate_legacy_stories(self, resume_label: str) -> int:
+        """Move stories still held in accomplishments.json onto pages (the file store only).
+
+        Returns the number of pages written; a store with no such stories returns 0.
+        """
+        ...
 
     # Stories.
     def list_stories(self, resume_label: str) -> tuple[list[CreatedStory], list[str]]:
@@ -99,6 +110,11 @@ class LedgerRepo(Protocol):
     def recorded_pdf_path(self, ref: str) -> str | None:
         """The PDF path of a run (`ref` a session_id) or of a job's latest run that has one
         (`ref` a job_key); None when there is none."""
+        ...
+
+    def recorded_pdf(self, ref: str) -> RecordedPdf | None:
+        """The blob key and path of a run's PDF (`ref` a session_id) or of a job's latest run
+        that has either (`ref` a job_key); None when there is none."""
         ...
 
     def find_job(self, *, url: str | None, company: str | None, title: str | None) -> dict: ...

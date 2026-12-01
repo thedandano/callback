@@ -15,7 +15,7 @@ import psycopg
 from sqlalchemy import Connection, Engine
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 
-from callback.models.ledger import JobFields, JobNameMatch, RunRecord, StatusUpdate
+from callback.models.ledger import JobFields, JobNameMatch, RecordedPdf, RunRecord, StatusUpdate
 from callback.repositories import ledger
 from callback.repositories.ports import StorageError, StorageUnavailable
 
@@ -75,6 +75,10 @@ class SqlLedger:
     def recorded_pdf_path(self, ref: str) -> str | None:
         with self._session() as conn:
             return ledger.recorded_pdf_path(conn, ref)
+
+    def recorded_pdf(self, ref: str) -> RecordedPdf | None:
+        with self._session() as conn:
+            return ledger.recorded_pdf(conn, ref)
 
     # The one-time importers (`services/ledger_import.py`) call these.
 
