@@ -16,6 +16,7 @@ from collections.abc import Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Annotated, Any
+from urllib.parse import quote, urlsplit
 
 import typer
 from langsmith import Client
@@ -76,6 +77,7 @@ SERVER_NAME = "callback"
 DEFAULT_CLAUDE_CONFIG = Path("~/.claude.json").expanduser()
 DEFAULT_CODEX_CONFIG = Path("~/.codex/config.toml").expanduser()
 SECRET_ENV_MARKERS = ("KEY", "TOKEN", "SECRET", "PASSWORD")
+DATABASE_URL_ENV = "CALLBACK_DATABASE_URL"  # only its password is secret; host stays visible
 LANGSMITH_ENV_DEFAULTS = {
     "CALLBACK_TRACE_BACKEND": "langsmith",
     "LANGSMITH_TRACING": "true",
@@ -248,21 +250,34 @@ def _validate_env_name(name: str) -> str:
     return normalized
 
 
+def _write_env_file(env: dict[str, str]) -> None:
+    """Write env.json atomically, then force owner-only permissions (it holds secrets)."""
+    path = paths.env_file()
+    write_json_atomic(path, env)
+    path.chmod(settings.ENV_FILE_MODE)
+
+
 def _is_secret_env_name(name: str) -> bool:
     return any(marker in name.upper() for marker in SECRET_ENV_MARKERS)
 
 
 def _display_env_value(name: str, value: str, *, show_secrets: bool) -> str:
-    if show_secrets or not _is_secret_env_name(name):
+    if show_secrets:
         return value
-    return "********"
+    if name == DATABASE_URL_ENV:
+        return settings.mask_database_url(value)
+    if not _is_secret_env_name(name):
+        return value
+    return settings.MASK
 
 
 def _redact_text(text: str, env: Mapping[str, str]) -> str:
     redacted = text
     for key, value in env.items():
-        if value and _is_secret_env_name(key):
-            redacted = redacted.replace(value, "********")
+        if value and key == DATABASE_URL_ENV:
+            redacted = redacted.replace(value, settings.mask_database_url(value))
+        elif value and _is_secret_env_name(key):
+            redacted = redacted.replace(value, settings.MASK)
     return redacted
 
 
@@ -521,7 +536,7 @@ def config_langsmith(
     env["LANGSMITH_ENDPOINT"] = endpoint
     if workspace_id:
         env["LANGSMITH_WORKSPACE_ID"] = workspace_id
-    write_json_atomic(paths.env_file(), env)
+    _write_env_file(env)
 
     typer.echo(f"Updated LangSmith settings in {paths.env_file()}")
     typer.echo("Restart your MCP host so it reloads the new environment.")
@@ -559,7 +574,7 @@ def config_env_set(key: str, value: str) -> None:
         raise typer.Exit(1) from exc
 
     env[env_key] = value
-    write_json_atomic(paths.env_file(), env)
+    _write_env_file(env)
 
     typer.echo(f"Set {env_key} in {paths.env_file()}")
     typer.echo("Restart your MCP host so it reloads the new environment.")
@@ -576,7 +591,7 @@ def config_env_unset(key: str) -> None:
         raise typer.Exit(1) from exc
 
     env.pop(env_key, None)
-    write_json_atomic(paths.env_file(), env)
+    _write_env_file(env)
 
     typer.echo(f"Unset {env_key} in {paths.env_file()}")
     typer.echo("Restart your MCP host so it reloads the new environment.")
@@ -602,6 +617,71 @@ def config_env_list(
     for env_key in sorted(env):
         value = _display_env_value(env_key, env[env_key], show_secrets=show_secrets)
         typer.echo(f"{env_key}={value}")
+
+
+STORAGE_MODES = ("local", "remote")
+REMOTE_NOT_ACTIVE_WARNING = (
+    "WARNING: remote storage is NOT active in this version yet. The settings are saved, "
+    "but callback still uses local storage and no data was moved."
+)
+
+
+def _url_with_password(url: str, password: str) -> str:
+    parts = urlsplit(url)
+    if parts.password is not None or not parts.hostname:
+        raise ConfigError("database URL must have a host and no password (you are prompted)")
+    userinfo = f"{parts.username}:{quote(password, safe='')}@" if parts.username else ""
+    netloc = f"{userinfo}{parts.hostname}" + (f":{parts.port}" if parts.port else "")
+    return parts._replace(netloc=netloc).geturl()
+
+
+def _remote_storage_settings(
+    database_url: str | None, bucket: str | None, prefix: str, endpoint: str
+) -> dict[str, str]:
+    url = database_url or typer.prompt("Database URL (without password)")
+    password = typer.prompt("Database password", hide_input=True)
+    settings_out = {
+        "CALLBACK_DATABASE_URL": _url_with_password(url, password),
+        "CALLBACK_BLOB_BUCKET": bucket or typer.prompt("Blob bucket"),
+        "CALLBACK_BLOB_PREFIX": prefix,
+        "CALLBACK_S3_ENDPOINT": endpoint,
+        "CALLBACK_S3_ACCESS_KEY_ID": typer.prompt("S3 access key id", hide_input=True),
+        "CALLBACK_S3_SECRET_ACCESS_KEY": typer.prompt("S3 secret access key", hide_input=True),
+    }
+    return settings_out
+
+
+@config_app.command("storage")
+def config_storage(
+    mode: Annotated[str, typer.Argument(help="local or remote.")],
+    database_url: Annotated[
+        str | None,
+        typer.Option("--database-url", help="Database URL without the password."),
+    ] = None,
+    bucket: Annotated[str | None, typer.Option("--bucket", help="Blob bucket name.")] = None,
+    prefix: Annotated[str, typer.Option("--prefix", help="Blob key prefix.")] = "callback",
+    endpoint: Annotated[
+        str, typer.Option("--endpoint", help="S3 endpoint URL (R2 or MinIO); empty for AWS.")
+    ] = "",
+) -> None:
+    """Save the storage mode in callback's settings file. Migrates nothing."""
+    if mode not in STORAGE_MODES:
+        typer.echo(f"config storage failed: mode must be one of {STORAGE_MODES}", err=True)
+        raise typer.Exit(1)
+    try:
+        env = settings.read_env_file()
+        env["CALLBACK_STORAGE"] = mode
+        if mode == "remote":
+            env.update(_remote_storage_settings(database_url, bucket, prefix, endpoint))
+    except (ConfigError, ValueError) as exc:
+        typer.echo(f"config storage failed: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+    _write_env_file(env)
+    typer.echo(f"Set CALLBACK_STORAGE={mode} in {paths.env_file()}")
+    if mode == "remote":
+        typer.echo(REMOTE_NOT_ACTIVE_WARNING, err=True)
+    typer.echo("Restart your MCP host so it reloads the new environment.")
 
 
 @app.command("trace-check")

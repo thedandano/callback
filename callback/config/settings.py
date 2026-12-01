@@ -10,12 +10,30 @@ import json
 import logging
 import os
 import re
+import stat
 from collections.abc import MutableMapping
+from urllib.parse import urlsplit
 
 from callback.config import paths
 
 logger = logging.getLogger(__name__)
 ENV_NAME_RE = re.compile(r"^[A-Z_][A-Z0-9_]*$")
+ENV_FILE_MODE = 0o600
+MASK = "********"
+
+
+def env_file_is_private() -> bool:
+    """True when env.json is missing or no group/other permission bit is set."""
+    path = paths.env_file()
+    if not path.exists():
+        return True
+    return not stat.S_IMODE(path.stat().st_mode) & (stat.S_IRWXG | stat.S_IRWXO)
+
+
+def mask_database_url(url: str) -> str:
+    """Replace only the password in a database URL; the host stays visible."""
+    password = urlsplit(url).password
+    return url.replace(f":{password}@", f":{MASK}@", 1) if password else url
 
 
 def read_env_file() -> dict[str, str]:
