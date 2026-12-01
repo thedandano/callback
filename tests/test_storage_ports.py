@@ -21,6 +21,7 @@ from callback.repositories.ports import BlobKeyError, StorageError
 from callback.repositories.resumes import ResumeNotFoundError
 from callback.repositories.storage import Storage, get_storage
 from callback.repositories.wiki import WikiPageIdError
+from tests.fixtures_blobs_s3 import BLOB_BACKENDS, s3_blobs  # noqa: F401
 from tests.fixtures_ledger_sql import any_ledger, postgres_engine, postgres_ledger  # noqa: F401
 from tests.fixtures_migrate import MIGRATION_NOTICE
 
@@ -48,9 +49,11 @@ def sqlite_ledger():
     return SqliteLedger()
 
 
-@pytest.fixture(params=[LocalBlobs])
+@pytest.fixture(params=BLOB_BACKENDS)
 def blobs(request):
-    return request.param()
+    if request.param == "s3":
+        return request.getfixturevalue("s3_blobs")
+    return LocalBlobs()
 
 
 def _story(skill: str = "Python") -> CreatedStory:
