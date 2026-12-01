@@ -50,9 +50,33 @@ def _dim_delta(si: dict, sf: dict, dim: str) -> float | None:
     return round(after - before, 2)
 
 
+def _identity_notes(si: dict, sf: dict) -> list[str]:
+    """Say when the before/after scores were not computed from the same inputs."""
+    before, after = si.get("input_identity"), sf.get("input_identity")
+    if not before or not after:
+        return ["Score input identity unavailable (older session); cannot confirm the comparison."]
+    changed = sorted(
+        f
+        for f in before.keys() | after.keys()
+        if f != "text_sha256" and before.get(f) != after.get(f)
+    )
+    if not changed:
+        return []
+    return [
+        f"Score inputs differ besides the resume text ({', '.join(changed)}); "
+        "the change is not only from resume edits."
+    ]
+
+
+def _section_notes(sections: dict | None, tailored: dict | None) -> list[str]:
+    if sections and tailored and sections.get("summary") != tailored.get("summary"):
+        return ["Tailoring changed the profile sections (summary); keep them to replay this run."]
+    return []
+
+
 def _build_score_notes(si: dict, sf: dict, render_warnings: list[dict] | None) -> list[str]:
     """Advisory notes about score reliability and unfixable ATS gaps."""
-    notes: list[str] = []
+    notes = _identity_notes(si, sf)
     si_version, sf_version = si.get("scoring_engine_version"), sf.get("scoring_engine_version")
     if si_version != sf_version:
         notes.append(
@@ -110,7 +134,8 @@ def report(state: ApplyState) -> dict:
             "no_coverage": bool(state.no_coverage),
             "uncovered_skills": state.uncovered_skills or [],
             "experience_evaluated": sf.get("experience_evaluated"),
-            "notes": _build_score_notes(si, sf, state.render_warnings),
+            "notes": _build_score_notes(si, sf, state.render_warnings)
+            + _section_notes(state.sections, state.tailored_sections),
             "warnings": _build_knockout_warnings(state.keywords, state.candidate_years),
         },
         "tailor_diagnostics": _compute_tailor_diagnostics(

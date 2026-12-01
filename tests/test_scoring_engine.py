@@ -6,7 +6,7 @@ from callback.graphs.apply.nodes.parse_final import parse_final
 from callback.graphs.apply.nodes.report import report
 from callback.graphs.apply.nodes.score_final import score_final
 from callback.graphs.apply.nodes.score_initial import score_initial
-from callback.graphs.apply.scoring import run_score
+from callback.graphs.apply.scoring import input_identity, run_score
 from callback.models.state import ApplyState
 
 RESUME_WITH_KEYWORDS = (
@@ -66,6 +66,7 @@ class TestRunScore:
             "ats_diagnostics": _expected_ats_diagnostics(),
             "ats_input_suspect": False,
             "scoring_engine_version": "v2",
+            "input_identity": result["input_identity"],
         }
         assert result == expected
 
@@ -91,6 +92,7 @@ class TestRunScore:
             "ats_diagnostics": _expected_ats_diagnostics(),
             "ats_input_suspect": False,
             "scoring_engine_version": "v2",
+            "input_identity": result["input_identity"],
         }
         assert result == expected
 
@@ -115,6 +117,7 @@ class TestRunScore:
             "pref_unmatched": [],
             "ats_input_suspect": True,
             "scoring_engine_version": "v2",
+            "input_identity": result["input_identity"],
             "ats_diagnostics": _expected_ats_diagnostics(matched=False),
         }
         assert result == expected
@@ -169,6 +172,7 @@ class TestRunScore:
             "ats_diagnostics": _expected_ats_diagnostics(),
             "ats_input_suspect": False,
             "scoring_engine_version": "v2",
+            "input_identity": result["input_identity"],
         }
         assert result == expected
 
@@ -199,6 +203,7 @@ class TestRunScore:
             "ats_diagnostics": _expected_ats_diagnostics(),
             "ats_input_suspect": False,
             "scoring_engine_version": "v2",
+            "input_identity": result["input_identity"],
         }
         assert result == expected
 
@@ -237,6 +242,7 @@ class TestRunScore:
             "ats_diagnostics": _expected_ats_diagnostics(),
             "ats_input_suspect": False,
             "scoring_engine_version": "v2",
+            "input_identity": result["input_identity"],
         }
         assert result == expected
 
@@ -276,8 +282,12 @@ class TestRunScore:
             "ats_diagnostics": _expected_ats_diagnostics(),
             "ats_input_suspect": False,
             "scoring_engine_version": "v2",
+            "input_identity": result["input_identity"],
         }
         assert result == expected
+
+
+_KEYWORDS = {"required": ["Python"], "preferred": ["AWS"], "required_years": 0.0}
 
 
 class TestScoreInitial:
@@ -285,7 +295,7 @@ class TestScoreInitial:
         state = ApplyState(
             session_id="s1",
             parsed_initial=RESUME_WITH_KEYWORDS,
-            keywords={"required": ["Python"], "preferred": ["AWS"], "required_years": 0.0},
+            keywords=_KEYWORDS,
         )
         expected = {
             "score_initial": {
@@ -307,6 +317,9 @@ class TestScoreInitial:
                 "ats_diagnostics": _expected_ats_diagnostics(),
                 "ats_input_suspect": False,
                 "scoring_engine_version": "v2",
+                "input_identity": input_identity(
+                    RESUME_WITH_KEYWORDS, _KEYWORDS, state.candidate_years
+                ),
             }
         }
         assert score_initial(state) == expected
@@ -327,7 +340,7 @@ class TestScoreFinal:
         state = ApplyState(
             session_id="s1",
             parsed_final=RESUME_WITH_KEYWORDS,
-            keywords={"required": ["Python"], "preferred": ["AWS"], "required_years": 0.0},
+            keywords=_KEYWORDS,
         )
         expected = {
             "score_final": {
@@ -349,6 +362,9 @@ class TestScoreFinal:
                 "ats_diagnostics": _expected_ats_diagnostics(closeable_by="render"),
                 "ats_input_suspect": False,
                 "scoring_engine_version": "v2",
+                "input_identity": input_identity(
+                    RESUME_WITH_KEYWORDS, _KEYWORDS, state.candidate_years
+                ),
             }
         }
         assert score_final(state) == expected
@@ -392,6 +408,11 @@ class TestParseFinal:
         assert parse_final(state) == {"parsed_final": "Python developer with AWS experience"}
 
 
+_IDENTITY_UNAVAILABLE = (
+    "Score input identity unavailable (older session); cannot confirm the comparison."
+)
+
+
 class TestReport:
     def test_computes_delta_total(self):
         state = ApplyState(
@@ -417,7 +438,7 @@ class TestReport:
                 "no_coverage": False,
                 "uncovered_skills": [],
                 "experience_evaluated": None,
-                "notes": [],
+                "notes": [_IDENTITY_UNAVAILABLE],
                 "warnings": [],
             },
             "tailor_diagnostics": [],
@@ -445,7 +466,7 @@ class TestReport:
                 "no_coverage": False,
                 "uncovered_skills": [],
                 "experience_evaluated": None,
-                "notes": [],
+                "notes": [_IDENTITY_UNAVAILABLE],
                 "warnings": [],
             },
             "tailor_diagnostics": [],

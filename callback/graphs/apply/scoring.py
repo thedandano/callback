@@ -1,6 +1,39 @@
 """Scoring helper shared by the score_initial and score_final nodes."""
 
-from callback.services import scorer
+import dataclasses
+import hashlib
+import inspect
+import json
+from functools import lru_cache
+
+from callback.services import host_protocols, scorer
+
+
+def canonical_sha256(value: object) -> str:
+    """SHA-256 of canonical JSON (sorted keys), so equal inputs always hash equal."""
+    payload = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+@lru_cache(maxsize=1)
+def _scorer_sha256() -> str:
+    return canonical_sha256(
+        {"version": scorer.SCORING_ENGINE_VERSION, "source": inspect.getsource(scorer)}
+    )
+
+
+def input_identity(text: str, keywords: dict, candidate_years: float | None) -> dict:
+    """Hashes of everything that produced a score, so two scores can be compared fairly."""
+    return {
+        "text_sha256": canonical_sha256(text),
+        "keywords_sha256": canonical_sha256(keywords),
+        "config_sha256": canonical_sha256(dataclasses.asdict(scorer.DEFAULT_SCORING_CONFIG)),
+        "protocol_sha256": canonical_sha256(
+            [host_protocols.EXTRACTION_PROTOCOL, host_protocols.RESPONSIBILITIES_PROTOCOL]
+        ),
+        "scorer_sha256": _scorer_sha256(),
+        "candidate_years": candidate_years,
+    }
 
 
 def run_score(
@@ -55,4 +88,5 @@ def run_score(
         ],
         "ats_input_suspect": r.breakdown.ats_input_suspect,
         "scoring_engine_version": scorer.SCORING_ENGINE_VERSION,
+        "input_identity": input_identity(text, keywords, candidate_years),
     }
