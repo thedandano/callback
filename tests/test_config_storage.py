@@ -56,6 +56,18 @@ def test_storage_remote_rejects_password_in_url(config_home):  # noqa: F811
     assert (result.exit_code, paths.env_file().exists()) == (1, False)
 
 
+def test_storage_remote_rejects_url_without_user_before_prompting(config_home):  # noqa: F811
+    args = ["config", "storage", "remote", "--database-url", "postgresql://db.example.com/app"]
+
+    result = runner.invoke(app, args)  # no input: any prompt would abort with a different error
+
+    assert (result.exit_code, "user name" in result.output, paths.env_file().exists()) == (
+        1,
+        True,
+        False,
+    )
+
+
 def test_storage_rejects_unknown_mode(config_home):  # noqa: F811
     assert runner.invoke(app, ["config", "storage", "cloud"]).exit_code == 1
 

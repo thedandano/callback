@@ -626,12 +626,19 @@ REMOTE_NOT_ACTIVE_WARNING = (
 )
 
 
+def _check_database_url(url: str) -> None:
+    parts = urlsplit(url)
+    if parts.password is not None or not parts.hostname or not parts.username:
+        raise ConfigError(
+            "database URL must look like scheme://user@host/db: "
+            "a user name, a host, and no password (you are prompted for it)"
+        )
+
+
 def _url_with_password(url: str, password: str) -> str:
     parts = urlsplit(url)
-    if parts.password is not None or not parts.hostname:
-        raise ConfigError("database URL must have a host and no password (you are prompted)")
-    userinfo = f"{parts.username}:{quote(password, safe='')}@" if parts.username else ""
-    netloc = f"{userinfo}{parts.hostname}" + (f":{parts.port}" if parts.port else "")
+    netloc = f"{parts.username}:{quote(password, safe='')}@{parts.hostname}"
+    netloc += f":{parts.port}" if parts.port else ""
     return parts._replace(netloc=netloc).geturl()
 
 
@@ -639,6 +646,7 @@ def _remote_storage_settings(
     database_url: str | None, bucket: str | None, prefix: str, endpoint: str
 ) -> dict[str, str]:
     url = database_url or typer.prompt("Database URL (without password)")
+    _check_database_url(url)
     password = typer.prompt("Database password", hide_input=True)
     settings_out = {
         "CALLBACK_DATABASE_URL": _url_with_password(url, password),
