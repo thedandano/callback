@@ -366,7 +366,7 @@ def test_the_remote_stamp_is_read_once_per_minute(remote_env, stamp_reads):  # n
 
 
 def test_a_remote_schema_behind_this_callback_carries_a_notice(remote_env, stamp_reads):  # noqa: F811
-    stamp_reads["revision"] = None
+    stamp_reads["revision"] = "0001"
 
     actual = storage.notices()
 
@@ -375,8 +375,30 @@ def test_a_remote_schema_behind_this_callback_carries_a_notice(remote_env, stamp
             code="storage_migration_required",
             message=(
                 "The remote database schema is older than this callback "
-                f"(at no revision, latest {migrate.head_revision()}). Reads still work. "
-                "Tell the user to upgrade it."
+                f"(at 0001, latest {migrate.head_revision()}), so calls that need newer tables "
+                "may fail until it is upgraded. Tell the user to upgrade it."
+            ),
+            user_action="callback migrate --to remote --dry-run",
+            severity="action_required",
+        )
+    ]
+
+
+def test_an_empty_remote_says_it_has_no_tables_and_does_not_claim_reads_work(
+    remote_env,  # noqa: F811
+    stamp_reads,
+):
+    stamp_reads["revision"] = None
+
+    actual = storage.notices()
+
+    assert actual == [
+        Notice(
+            code="storage_migration_required",
+            message=(
+                "The remote database has no tables yet, so profile and ledger calls fail until "
+                "it is set up. Tell the user to run `callback migrate --to remote`, which "
+                "creates the schema and copies the local data."
             ),
             user_action="callback migrate --to remote --dry-run",
             severity="action_required",

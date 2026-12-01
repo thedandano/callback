@@ -134,8 +134,8 @@ def _wrap_async(fn: Callable, refusal: Callable[[], dict | None]) -> Callable:
             return blocked
         try:
             return _attach(await fn(*args, **kwargs), _check()[0])
-        except StorageUnavailable as exc:
-            return storage_unavailable_error(exc)
+        except StorageError as exc:
+            return _refusal_for(exc)
 
     return wrapper
 
@@ -147,8 +147,8 @@ def _wrap_sync(fn: Callable, refusal: Callable[[], dict | None]) -> Callable:
             return blocked
         try:
             return _attach(fn(*args, **kwargs), _check()[0])
-        except StorageUnavailable as exc:
-            return storage_unavailable_error(exc)
+        except StorageError as exc:
+            return _refusal_for(exc)
 
     return wrapper
 

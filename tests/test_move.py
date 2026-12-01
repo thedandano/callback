@@ -242,7 +242,7 @@ def test_a_failed_verify_rolls_the_rows_back_and_sets_nothing(local_store, tmp_p
         raise MigrationDataError("the copy did not verify")
 
     monkeypatch.setattr(move_data, "verify_target", broken)
-    with pytest.raises(MigrationDataError):
+    with pytest.raises(migrate.MigrationIncomplete):
         move.run(plan, endpoints, NOW)
 
     actual = (move_data.has_data(move_data.read_rows(remote.engine)), _env_mode())
@@ -551,7 +551,7 @@ def test_a_merge_needs_a_rebuild_function(local_store, tmp_path):
         move.run(plan, endpoints, NOW)
 
 
-def test_the_merge_leaves_the_setting_alone(local_store, tmp_path):
+def test_the_merge_switches_to_remote_once_it_is_verified(local_store, tmp_path):
     remote = fake_remote(tmp_path)
     endpoints = to_remote_endpoints(remote)
 
@@ -559,7 +559,7 @@ def test_the_merge_leaves_the_setting_alone(local_store, tmp_path):
         move.make_plan(move.MERGE_INTO_REMOTE, endpoints), endpoints, NOW, rebuild=lambda *_: None
     )
 
-    assert _env_mode() is None
+    assert _env_mode() == "remote"
 
 
 def test_cli_rejects_two_directions_at_once(local_store):

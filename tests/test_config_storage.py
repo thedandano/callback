@@ -31,12 +31,11 @@ def test_storage_local_writes_mode_and_locks_file(config_home):  # noqa: F811
     )
 
 
-def test_storage_remote_prompts_for_secrets_and_warns(config_home):  # noqa: F811
+def test_storage_remote_saves_settings_without_switching_the_mode(config_home):  # noqa: F811
     result = runner.invoke(app, REMOTE_ARGS, input=REMOTE_INPUT)
 
     assert result.exit_code == 0
     assert json.loads(paths.env_file().read_text()) == {
-        "CALLBACK_STORAGE": "remote",
         "CALLBACK_DATABASE_URL": "postgresql://callback:s3cret%2Fpw@db.example.com:5432/callback",
         "CALLBACK_BLOB_BUCKET": "my-bucket",
         "CALLBACK_BLOB_PREFIX": "callback",
@@ -44,8 +43,29 @@ def test_storage_remote_prompts_for_secrets_and_warns(config_home):  # noqa: F81
         "CALLBACK_S3_ACCESS_KEY_ID": "AKIAKEY",
         "CALLBACK_S3_SECRET_ACCESS_KEY": "S3SECRET",
     }
-    assert "turns on at the next restart" in result.output
+    assert "Storage is still local" in result.output
+    assert "callback migrate --to remote --dry-run" in result.output
     assert MODE() == 0o600
+
+
+def test_storage_remote_keeps_a_mode_that_is_already_set(config_home):  # noqa: F811
+    runner.invoke(app, ["config", "storage", "local"])
+
+    runner.invoke(app, REMOTE_ARGS, input=REMOTE_INPUT)
+
+    assert json.loads(paths.env_file().read_text())["CALLBACK_STORAGE"] == "local"
+
+
+def test_storage_local_refuses_while_remote_is_active_and_points_at_migrate(
+    config_home,  # noqa: F811
+):
+    runner.invoke(app, ["config", "env", "set", "CALLBACK_STORAGE", "remote"])
+    before = paths.env_file().read_text()
+
+    result = runner.invoke(app, ["config", "storage", "local"])
+
+    assert (result.exit_code, "callback migrate --to local" in result.output) == (1, True)
+    assert paths.env_file().read_text() == before
 
 
 def test_storage_remote_rejects_password_in_url(config_home):  # noqa: F811
@@ -84,7 +104,6 @@ def test_status_and_list_mask_secrets_but_keep_host(config_home):  # noqa: F811
         "CALLBACK_S3_ACCESS_KEY_ID=********",
         "CALLBACK_S3_ENDPOINT=http://localhost:9000",
         "CALLBACK_S3_SECRET_ACCESS_KEY=********",
-        "CALLBACK_STORAGE=remote",
     ]
     assert "s3cret" not in runner.invoke(app, ["config", "status"]).output
 

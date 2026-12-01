@@ -9,7 +9,7 @@ from callback.config.logging import log
 from callback.models.envelope import Notice, err, ok
 from callback.repositories import migrate, move
 from callback.repositories import storage as storage_factory
-from callback.repositories.ports import StorageError, StorageNotConfigured
+from callback.repositories.ports import StorageNotConfigured
 from callback.services.profile_rebuild import rebuild_derived
 
 _LEGACY = "legacy_to_db"
@@ -163,6 +163,7 @@ async def migrate_storage(
         return await _run_confirmed(plan, confirm_token, ctx)
     except migrate.MigrationConfirmError as exc:  # no token, or the data changed since the plan
         return _confirm_required(exc)
-    except (StorageError, migrate.MigrationBackupError, OSError) as exc:
-        log("WARNING", {"event": "migrate_failed", "error": str(exc)})
-        return _error("migration_failed", f"{exc}; the backup, if written, is untouched")
+    except migrate.MIGRATION_ERRORS as exc:
+        message = migrate.describe_failure(exc)
+        log("WARNING", {"event": "migrate_failed", "error": message})
+        return _error("migration_failed", message)

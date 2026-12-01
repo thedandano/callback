@@ -663,9 +663,15 @@ def config_env_list(
 
 
 STORAGE_MODES = ("local", "remote")
-REMOTE_ON_NOTE = (
-    "Remote storage turns on at the next restart. This command moves no data and does not "
-    "create the database tables; your local data stays where it is."
+REMOTE_SAVED_NOTE = (
+    "Remote settings saved. Storage is still local: this command moves no data, creates no "
+    "tables and does not switch the mode. Next step: `callback migrate --to remote --dry-run` "
+    "(first machine), or `callback migrate --merge-into remote --dry-run` when another machine "
+    "already uses this remote. The migrate command switches to remote once the copy is checked."
+)
+REMOTE_ACTIVE_REFUSAL = (
+    "remote storage is active, and switching back must copy your data first: run "
+    "`callback migrate --to local --dry-run`, then `callback migrate --to local`"
 )
 REMOTE_DATA_KEPT_NOTE = (
     "Remote data (the database and the bucket) was not touched and never is. To remove it, "
@@ -710,23 +716,32 @@ def config_storage(
         str, typer.Option("--endpoint", help="S3 endpoint URL (R2 or MinIO); empty for AWS.")
     ] = "",
 ) -> None:
-    """Save the storage mode in callback's settings file. Migrates nothing."""
+    """Save remote settings, or set local mode. Migrates nothing and never switches to remote.
+
+    `remote` only saves the remote settings; `callback migrate --to remote` switches the mode
+    after a verified copy. `local` refuses while remote is active: use `migrate --to local`.
+    """
     if mode not in STORAGE_MODES:
         typer.echo(f"config storage failed: mode must be one of {STORAGE_MODES}", err=True)
         raise typer.Exit(1)
     try:
         env = settings.read_env_file()
-        env["CALLBACK_STORAGE"] = mode
+        if mode == "local" and env.get("CALLBACK_STORAGE") == "remote":
+            raise ConfigError(REMOTE_ACTIVE_REFUSAL)
         if mode == "remote":
             env.update(_remote_storage_settings(database_url, bucket, prefix, endpoint))
+        else:
+            env["CALLBACK_STORAGE"] = mode
     except (ConfigError, ValueError) as exc:
         typer.echo(f"config storage failed: {exc}", err=True)
         raise typer.Exit(1) from exc
 
     _write_env_file(env)
-    typer.echo(f"Set CALLBACK_STORAGE={mode} in {paths.env_file()}")
     if mode == "remote":
-        typer.echo(REMOTE_ON_NOTE, err=True)
+        typer.echo(f"Saved the remote settings in {paths.env_file()}")
+        typer.echo(REMOTE_SAVED_NOTE)
+        return
+    typer.echo(f"Set CALLBACK_STORAGE={mode} in {paths.env_file()}")
     typer.echo("Restart your MCP host so it reloads the new environment.")
 
 
@@ -1026,7 +1041,7 @@ def _run_move(direction: str, *, dry_run: bool, yes: bool) -> None:
         migrate.MigrationConfirmError,
         OSError,
     ) as exc:
-        typer.echo(f"error: {exc} (nothing was changed unless a backup path is shown)", err=True)
+        typer.echo(f"error: {migrate.describe_failure(exc)}", err=True)
         raise typer.Exit(1) from exc
     for key, value in report.to_dict().items():
         typer.echo(f"{key}: {value}")
@@ -1072,7 +1087,7 @@ def migrate_cmd(
             raise typer.Exit(1)
         report = migrate.run_migration(plan)
     except (StorageError, migrate.MigrationBackupError, OSError) as exc:
-        typer.echo(f"error: {exc} (nothing was changed unless a backup path is shown)", err=True)
+        typer.echo(f"error: {migrate.describe_failure(exc)}", err=True)
         raise typer.Exit(1) from exc
     for key, value in report.to_dict().items():
         typer.echo(f"{key}: {value}")

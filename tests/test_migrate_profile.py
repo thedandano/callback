@@ -23,7 +23,6 @@ from callback.repositories.adapters.legacy_files import LegacyFileProfile
 from callback.repositories.adapters.sql import SqliteProfile
 from callback.repositories.ledger_schema import profile_doc, profile_page, sqlite_engine
 from callback.repositories.ports import StorageMigratedRestart
-from callback.repositories.profile_copy import MigrationDataError
 from callback.repositories.storage import get_storage
 from callback.tools.find_job import find_job
 from callback.tools.storage_notices import with_storage_notices
@@ -203,7 +202,9 @@ def test_legacy_stories_that_cannot_move_stop_the_migration_with_their_ids(data_
     _write(files)  # no resume is registered, so the stories have no label to land under
     before = snapshot(data_home)
 
-    with pytest.raises(MigrationDataError, match=r"could not move onto pages \(story-001\)"):
+    with pytest.raises(
+        migrate.MigrationIncomplete, match=r"could not move onto pages \(story-001\)"
+    ):
         _migrate()
 
     after = {k: v for k, v in snapshot(data_home).items() if not k.startswith("backups")}
@@ -301,7 +302,7 @@ def test_a_page_that_is_not_utf8_fails_naming_the_file_and_changes_nothing(data_
     bad = data_home / "profile-wiki" / "primary" / "bad.md"
     bad.write_bytes(b"caf\xe9")
 
-    with pytest.raises(MigrationDataError, match=r"bad\.md is not valid UTF-8"):
+    with pytest.raises(migrate.MigrationIncomplete, match=r"bad\.md is not valid UTF-8"):
         _migrate()
 
     assert (_retired(data_home), bad.read_bytes(), migrate.detect().profile_migrated_at) == (
@@ -317,7 +318,9 @@ def test_a_page_that_is_not_utf8_fails_naming_the_file_and_changes_nothing(data_
 def test_a_stray_file_outside_a_resume_folder_is_named_and_stops_the_migration(data_home):
     _write({"profile-wiki/loose.md": "x"})
 
-    with pytest.raises(MigrationDataError, match=r"loose\.md sits outside a resume folder"):
+    with pytest.raises(
+        migrate.MigrationIncomplete, match=r"loose\.md sits outside a resume folder"
+    ):
         _migrate()
 
 
@@ -330,7 +333,7 @@ def test_a_mismatch_rolls_the_data_back_sets_no_stamp_and_a_rerun_works(data_hom
         real(conn, label, page_id, content + " tampered", updated_at)
 
     monkeypatch.setattr(profile_copy, "upsert_page", corrupting)
-    with pytest.raises(MigrationDataError, match="did not verify, so nothing was kept"):
+    with pytest.raises(migrate.MigrationIncomplete, match="did not verify, so nothing was kept"):
         _migrate()
 
     actual = (
@@ -347,11 +350,42 @@ def test_a_mismatch_rolls_the_data_back_sets_no_stamp_and_a_rerun_works(data_hom
     assert report.copied == {"profile_pages": 4, "profile_docs": 3, "resumes": 1}
 
 
+def test_a_page_written_between_the_copy_and_the_rename_aborts_and_keeps_the_files(
+    data_home, monkeypatch
+):
+    _write(_current_layout())
+    real = profile_copy.upsert_page
+    late = data_home / "profile-wiki" / "primary" / "experience" / "late.md"
+
+    def writing_late(conn, label, page_id, content, updated_at):
+        real(conn, label, page_id, content, updated_at)
+        late.write_text("written after the snapshot", encoding="utf-8")
+
+    monkeypatch.setattr(profile_copy, "upsert_page", writing_late)
+    with pytest.raises(migrate.MigrationIncomplete, match="files changed while the migration ran"):
+        _migrate()
+
+    actual = (
+        _rows(profile_page),
+        _rows(profile_doc),
+        migrate.detect().profile_migrated_at,
+        _retired(data_home),
+        late.read_text(encoding="utf-8"),
+    )
+    assert actual == ([], [], None, [], "written after the snapshot")
+
+    monkeypatch.setattr(profile_copy, "upsert_page", real)
+    report = _migrate()
+    assert report.copied == {"profile_pages": 5, "profile_docs": 3, "resumes": 1}
+
+
 def test_a_page_missing_from_the_database_fails_the_count_check(data_home, monkeypatch):
     _write(_current_layout())
     monkeypatch.setattr(profile_copy, "upsert_page", lambda *args: None)
 
-    with pytest.raises(MigrationDataError, match=r"'index\.md'\) is missing from the database"):
+    with pytest.raises(
+        migrate.MigrationIncomplete, match=r"'index\.md'\) is missing from the database"
+    ):
         _migrate()
 
     assert migrate.detect().profile_migrated_at is None
@@ -520,7 +554,9 @@ def test_extra_rows_in_the_target_fail_the_exact_count_check(data_home):
     engine.dispose()
     _write(_current_layout())
 
-    with pytest.raises(MigrationDataError, match=r"foreign\.md'\) is in the database but not"):
+    with pytest.raises(
+        migrate.MigrationIncomplete, match=r"foreign\.md'\) is in the database but not"
+    ):
         _migrate()
 
 

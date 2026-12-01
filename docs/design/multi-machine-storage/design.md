@@ -246,7 +246,7 @@ Startup order: settings → `get_storage()` (lazy, opened on first tool call, so
 ### Migrations (from today to the new design)
 
 - **Coexistence period:** from M2 until the user runs `callback migrate`, both layouts work. Every release in the stack runs correctly for a user who has not migrated.
-- **Cutover:** per machine, by the user, with `callback migrate`. In remote mode, only the first machine migrates. The others only run `callback config storage remote …`.
+- **Cutover:** per machine, by the user, with `callback migrate`. In remote mode, only the first machine migrates. The others run `callback config storage remote …` to save the settings, then `callback migrate --merge-into remote`, which switches the mode after the merge is verified.
 - **Rollback:** the backup tarball plus `callback migrate --to local`.
 
 ### Technical debt taken on

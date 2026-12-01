@@ -220,14 +220,22 @@ def _remote_notices() -> list[Notice]:
     migrate.refuse_newer_schema(revision, "the remote database")
     if revision == migrate.head_revision():
         return []
+    if revision is None:
+        message = (
+            "The remote database has no tables yet, so profile and ledger calls fail until it "
+            "is set up. Tell the user to run `callback migrate --to remote`, which creates the "
+            "schema and copies the local data."
+        )
+    else:
+        message = (
+            "The remote database schema is older than this callback "
+            f"(at {revision}, latest {migrate.head_revision()}), so calls that need newer tables "
+            "may fail until it is upgraded. Tell the user to upgrade it."
+        )
     return [
         Notice(
             code="storage_migration_required",
-            message=(
-                "The remote database schema is older than this callback "
-                f"(at {revision or 'no revision'}, latest {migrate.head_revision()}). Reads "
-                "still work. Tell the user to upgrade it."
-            ),
+            message=message,
             user_action="callback migrate --to remote --dry-run",
             severity="action_required",
         )
