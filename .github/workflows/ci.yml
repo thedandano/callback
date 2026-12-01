@@ -125,6 +125,24 @@ jobs:
 
   test-integration:
     runs-on: ubuntu-latest
+    # Required check: the ledger contract suites run against a real Postgres. Do not add
+    # continue-on-error; a missing database fails the tests under CI instead of skipping them.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: callback
+          POSTGRES_DB: callback_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      CALLBACK_TEST_POSTGRES_URL: postgresql+psycopg://postgres:callback@localhost:5432/callback_test
     steps:
       - uses: actions/checkout@v4
 
