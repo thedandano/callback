@@ -96,7 +96,6 @@ def test_finalize_preserves_exact_score_text_and_sections_for_replay(tmp_path):
         ).fetchone()
     stored = json.loads(scores_text)
     archive = stored["replay"]
-    notes = archive["report"]["notes"]
     actual = {
         "parsed_initial": archive["parsed_initial"],
         "parsed_final": archive["parsed_final"],
@@ -105,7 +104,6 @@ def test_finalize_preserves_exact_score_text_and_sections_for_replay(tmp_path):
         "candidate_years": archive["candidate_years"],
         "keyword_weight": archive["scoring_config"]["weights"]["keyword_match"],
         "engine_version": stored["initial"]["scoring_engine_version"],
-        "mentions_profile_sections": any("profile sections" in note for note in notes),
         "report": archive["report"],
     }
     expected = {
@@ -116,7 +114,26 @@ def test_finalize_preserves_exact_score_text_and_sections_for_replay(tmp_path):
         "candidate_years": 3.0,
         "keyword_weight": 55.0,
         "engine_version": scorer.SCORING_ENGINE_VERSION,
-        "mentions_profile_sections": True,
         "report": {"notes": (state.report or {})["notes"]},
     }
     assert actual == expected
+
+
+def test_pass_two_responsibilities_do_not_trigger_a_differ_note():
+    state = ApplyState(
+        session_id="pass2",
+        parsed_initial="Python",
+        parsed_final="Python AWS",
+        keywords={"required": ["Python"], "preferred": [], "required_years": 2.0},
+        candidate_years=3.0,
+    )
+    before = score_initial(state)["score_initial"]
+    with_pass_two = state.model_copy(
+        update={"keywords": {**(state.keywords or {}), "key_responsibilities": ["APIs"]}}
+    )
+    after = score_final(with_pass_two)["score_final"]
+    result = report(
+        with_pass_two.model_copy(update={"score_initial": before, "score_final": after})
+    )
+    differ_notes = [n for n in result["report"]["notes"] if "differ" in n]
+    assert differ_notes == []

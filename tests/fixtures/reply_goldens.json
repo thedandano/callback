@@ -248,8 +248,7 @@
           "Experience fit not evaluated (JD states no years requirement or resume dates are unavailable); total is renormalized over the remaining dimensions.",
           "ATS format: 'Experience' header not found in rendered PDF (closeable_by=render). Tailoring cannot fix this.",
           "ATS format: 'Education' header not found in rendered PDF (closeable_by=render). Tailoring cannot fix this.",
-          "ATS format: 'Skills' header not found in rendered PDF (closeable_by=render). Tailoring cannot fix this.",
-          "Tailoring changed the profile sections (summary); keep them to replay this run."
+          "ATS format: 'Skills' header not found in rendered PDF (closeable_by=render). Tailoring cannot fix this."
         ],
         "warnings": []
       },
