@@ -6,16 +6,22 @@ Each port has its own builder so a later milestone changes only the builder it o
 
 from __future__ import annotations
 
+import json
+import logging
 from dataclasses import dataclass
 from functools import lru_cache
 
 from callback.models.envelope import Notice
 from callback.repositories import migrate
+from callback.repositories.accomplishments import AccomplishmentsStore
 from callback.repositories.adapters.blob_local import LocalBlobs
 from callback.repositories.adapters.ledger_sqlite import SqliteLedger
 from callback.repositories.adapters.legacy_files import LegacyFileProfile, refuse_if_migrated
 from callback.repositories.adapters.sql import SqliteProfile
 from callback.repositories.ports import BlobStore, LedgerRepo, ProfileRepo
+
+logger = logging.getLogger(__name__)
+_warned_legacy_stories = False
 
 
 @dataclass(frozen=True)
@@ -50,6 +56,35 @@ def build_blobs() -> BlobStore:
     return LocalBlobs()
 
 
+def _legacy_story_notice() -> list[Notice]:
+    """A notice when stories still sit in accomplishments.json (tools never move them: D3)."""
+    global _warned_legacy_stories
+    try:
+        count = len(AccomplishmentsStore().legacy_stories())
+    except json.JSONDecodeError as exc:
+        logger.warning(
+            "accomplishments.json is not valid JSON, so legacy stories were not counted: %s", exc
+        )
+        return []
+    if not count:
+        return []
+    if not _warned_legacy_stories:
+        _warned_legacy_stories = True
+        logger.warning(
+            "%d story(ies) wait in accomplishments.json; run `callback migrate` to move them", count
+        )
+    return [
+        Notice(
+            code="legacy_stories_pending",
+            message=(
+                f"{count} story(ies) still sit in accomplishments.json and are not visible to "
+                "tailoring until `callback migrate` moves them. Tell the user."
+            ),
+            user_action="callback migrate --dry-run",
+        )
+    ]
+
+
 def notices() -> list[Notice]:
     """Re-read the migration stamp on every call: `callback migrate` can run while a server lives.
 
@@ -58,7 +93,7 @@ def notices() -> list[Notice]:
     """
     if not migrate.detect().pending:
         return []
-    return [
+    found = [
         Notice(
             code="storage_migration_available",
             message=(
@@ -68,6 +103,7 @@ def notices() -> list[Notice]:
             user_action="callback migrate --dry-run",
         )
     ]
+    return found + _legacy_story_notice()
 
 
 @lru_cache(maxsize=1)

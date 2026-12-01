@@ -108,6 +108,16 @@ def test_profile_pages_round_trip_and_missing_page_is_empty(profile):
     assert actual == expected
 
 
+def test_profile_pages_keep_crlf_and_bom_exactly(profile):
+    crlf = "# title\r\n\r\nbody\r\n"
+    bom = "\ufeff---\ntype: note\n---\nbody"
+
+    profile.write_page("primary", "a.md", crlf)
+    profile.write_page("primary", "b.md", bom)
+
+    assert profile.read_pages("primary", ["a.md", "b.md"]) == {"a.md": crlf, "b.md": bom}
+
+
 def test_profile_rejects_page_ids_that_escape_the_wiki(profile):
     actual = (
         profile.is_valid_page_id("primary", "experience/a.md"),

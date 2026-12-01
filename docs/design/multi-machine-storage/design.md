@@ -179,7 +179,7 @@ The sandbox `output_dir` still redirects the local write. In remote mode the sam
 - `story_migration.migrate_legacy_stories` runs automatically inside `parse_initial`, `onboard`, `compile_profile` and `create_story`, and only logs. It moves legacy `created_stories` out of `accomplishments.json` and onto pages.
 - `session_store._migrate_legacy` moves session databases from old folders and only logs.
 
-This change folds the story migration into `callback migrate`. Until the user migrates, the legacy file adapter keeps calling the lazy story migration exactly as today, so nothing breaks, but each reply now also carries a notice. *(Pending decision D3.)* The session-database migration is not about user data (it moves temporary pause points) and stays as it is.
+This change folds the story migration into `callback migrate`. Tools no longer call the lazy story migration (D3: no silent migrations). Until the user migrates, stories still held in `accomplishments.json` stay there, and each reply carries a `legacy_stories_pending` notice with their count; only `callback migrate` moves them. The session-database migration is not about user data (it moves temporary pause points) and stays as it is.
 
 **`callback migrate` steps** (see `design.html`, figure 2):
 

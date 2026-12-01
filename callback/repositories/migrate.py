@@ -78,6 +78,7 @@ class Detection:
     profile_migrated_at: str | None
     legacy_files: tuple[tuple[str, int], ...]  # (path relative to data_dir, size in bytes)
     retirable: tuple[str, ...] = ()  # legacy profile items still waiting to be renamed
+    skipped: tuple[str, ...] = ()  # wiki files that are not pages and are not copied
 
     @property
     def pending(self) -> bool:
@@ -107,6 +108,7 @@ class Plan:
                 d.profile_migrated_at,
                 d.legacy_files,
                 d.retirable,
+                d.skipped,
                 self.actions,
             ]
         )
@@ -121,6 +123,7 @@ class Plan:
             "profile_migrated_at": d.profile_migrated_at,
             "legacy_file_count": len(d.legacy_files),
             "actions": list(self.actions),
+            "skipped_files": list(d.skipped),
             "backup_dir": str(backups_dir()),
             "plan_hash": self.plan_hash,
             "note": _PLAN_NOTE,
@@ -257,6 +260,7 @@ def detect() -> Detection:
         profile_migrated_at=migrated_at,
         legacy_files=_legacy_files(),
         retirable=tuple(p.name for p in profile_copy.retirable_paths()),
+        skipped=profile_copy.skipped_wiki_files(),
     )
 
 

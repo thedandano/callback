@@ -233,6 +233,13 @@ class SqlProfile:
             f"{STORY_ATTEMPTS} tries in a row; retry the call"
         )
 
+    @staticmethod
+    def _page_exists(conn: Connection, resume_label: str, page_id: str) -> bool:
+        query = select(profile_page.c.page_id).where(
+            profile_page.c.resume_label == resume_label, profile_page.c.page_id == page_id
+        )
+        return conn.execute(query).first() is not None
+
     def _insert_story(self, resume_label: str, story: CreatedStory) -> CreatedStory | None:
         """Insert under the next free id; None when another writer took that id first."""
         with self._session() as conn:
@@ -248,9 +255,13 @@ class SqlProfile:
                     )
                 )
                 conn.commit()
-            except IntegrityError:
+            except IntegrityError as exc:
                 conn.rollback()
-                return None
+                if self._page_exists(conn, resume_label, story_page_id(saved.id)):
+                    return None
+                raise StorageError(
+                    f"could not save story {saved.id!r} under {resume_label!r}: {exc.orig}"
+                ) from exc
         logger.info("story written: %s (%s)", story_page_id(saved.id), saved.primary_skill)
         return saved
 

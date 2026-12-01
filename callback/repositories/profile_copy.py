@@ -86,9 +86,29 @@ def _decode(path: Path) -> Item:
     return Item(text, _sha(raw))
 
 
-def _is_leftover_temp(path: Path) -> bool:
-    """An atomic writer's temp file (`.name.xxxx.tmp`) that a crash left behind."""
-    return path.name.startswith(".") and path.name.endswith(".tmp")
+_JUNK_SUFFIXES = ("~", ".bak", ".swp", ".tmp")
+_JUNK_MARKERS = (".bak-", "-bak-")
+
+
+def is_junk(path: Path) -> bool:
+    """A file that is not a page: dotfiles (`.DS_Store`, `.x.tmp` temp files, vim swap), editor
+    and manual backups (`*~`, `*.bak`, `*.swp`, `*.bak-*`, `*-bak-*`)."""
+    name = path.name
+    return (
+        name.startswith(".")
+        or name.endswith(_JUNK_SUFFIXES)
+        or any(marker in name for marker in _JUNK_MARKERS)
+    )
+
+
+def skipped_wiki_files() -> tuple[str, ...]:
+    """Wiki files the copy ignores, relative to the data folder (for the plan)."""
+    wiki = paths.wiki_dir()
+    if not wiki.is_dir():
+        return ()
+    root = paths.data_dir()
+    found = (p for p in wiki.rglob("*") if p.is_file() and is_junk(p))
+    return tuple(sorted(str(p.relative_to(root)) for p in found))
 
 
 def _read_pages() -> dict[tuple[str, str], Item]:
@@ -96,7 +116,8 @@ def _read_pages() -> dict[tuple[str, str], Item]:
     pages: dict[tuple[str, str], Item] = {}
     files = sorted(p for p in wiki.rglob("*") if p.is_file()) if wiki.is_dir() else []
     for file in files:
-        if _is_leftover_temp(file):
+        if is_junk(file):
+            logger.info("legacy profile file skipped (not a page): %s", file)
             continue
         relative = file.relative_to(wiki)
         if len(relative.parts) < 2:
@@ -156,7 +177,13 @@ def read_legacy_profile() -> LegacyProfile:
 
 
 def _differences(kind: str, expected: dict, actual: dict) -> list[str]:
-    problems = []
+    """Missing or changed items, and extra ones: after the copy the target holds exactly the
+    source. A rolled-back earlier attempt leaves nothing, so any extra row is foreign."""
+    problems = [
+        f"{kind} {key} is in the database but not in the files"
+        for key in actual
+        if key not in expected
+    ]
     for key, sha in expected.items():
         if key not in actual:
             problems.append(f"{kind} {key} is missing from the database")

@@ -16,7 +16,7 @@ from typing import Any
 
 from callback.models.preferences import SearchPreferences
 from callback.models.profile import CompiledProfile, CreatedStory
-from callback.repositories import compiled_profile, migrate, resumes, stories, story_migration
+from callback.repositories import compiled_profile, migrate, resumes, stories
 from callback.repositories.accomplishments import AccomplishmentsStore
 from callback.repositories.ports import StorageMigratedRestart
 from callback.repositories.preferences import PreferencesStore
@@ -60,7 +60,8 @@ class LegacyFileProfile:
 
     @_guarded
     def migrate_legacy_stories(self, resume_label: str) -> int:
-        return story_migration.migrate_legacy_stories(resume_label)
+        """Never moves files from a tool call (D3); `callback migrate` does it."""
+        return 0
 
     @_guarded
     def is_valid_page_id(self, resume_label: str, page_id: str) -> bool:

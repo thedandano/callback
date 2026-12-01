@@ -481,3 +481,60 @@ def test_the_report_and_plan_say_what_the_run_does(data_home):
         "Restore the backup tarball over the data folder and delete the *.migrated-* items "
         "(or rename them back) to undo.",
     )
+
+
+def test_junk_files_are_skipped_logged_and_listed_in_the_plan(data_home, caplog):
+    junk = [
+        "profile-wiki/.DS_Store",
+        "profile-wiki/primary/.DS_Store",
+        "profile-wiki/primary/index.md~",
+        "profile-wiki/primary/index.md.bak",
+        "profile-wiki/primary/.index.md.swp",
+        "profile-wiki/primary/index.md.k8sfix-bak-20260101",
+    ]
+    _write({**_current_layout(), **{name: b"\x80binary" for name in junk}})
+
+    plan = migrate.make_plan()
+    with caplog.at_level("INFO"):
+        report = migrate.run_migration(plan, LATER)
+
+    actual = (
+        plan.to_dict()["skipped_files"],
+        report.copied,
+        caplog.text.count("legacy profile file skipped"),
+    )
+    expected_skipped = sorted(str(Path(name)) for name in junk)
+    assert actual == (expected_skipped, {"profile_pages": 4, "profile_docs": 3, "resumes": 1}, 6)
+
+
+def test_extra_rows_in_the_target_fail_the_exact_count_check(data_home):
+    _write(_current_layout())
+    migrate.run_migration(migrate.make_plan(), LATER)
+    # Pretend the stamp never landed but a foreign row is in the table.
+    engine = sqlite_engine(paths.ledger_path())
+    with engine.begin() as conn:
+        conn.exec_driver_sql("DELETE FROM storage_meta")
+        conn.exec_driver_sql(
+            "INSERT INTO profile_page VALUES ('primary', 'foreign.md', 'x', 'now')"
+        )
+    engine.dispose()
+    _write(_current_layout())
+
+    with pytest.raises(MigrationDataError, match=r"foreign\.md'\) is in the database but not"):
+        _migrate()
+
+
+def test_a_tool_call_does_not_move_legacy_stories_and_the_notice_says_how_many(data_home):
+    _write(
+        {
+            "inputs/primary.txt": "x",
+            "accomplishments.json": json.dumps({"created_stories": [LEGACY_STORY]}),
+        }
+    )
+    before = (data_home / "accomplishments.json").read_text()
+
+    notices = [n.code for n in get_storage().notices()]
+    get_storage().profile.migrate_legacy_stories("primary")
+
+    actual = (notices, (data_home / "accomplishments.json").read_text(), _retired(data_home))
+    assert actual == (["storage_migration_available", "legacy_stories_pending"], before, [])

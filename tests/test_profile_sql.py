@@ -177,3 +177,10 @@ def test_registering_the_resume_that_is_already_registered_keeps_it(sql_profile,
         ["primary"],
         True,
     )
+
+
+def test_an_integrity_error_that_is_not_an_id_clash_is_not_retried(sql_profile, monkeypatch):
+    monkeypatch.setattr("callback.repositories.adapters.sql.story_to_page", lambda *a: None)
+
+    with pytest.raises(StorageError, match="could not save story 'story-001'"):
+        sql_profile.save_story("primary", _story("Java"))
