@@ -1,39 +1,51 @@
 {
   "host": "claude",
   "model": "opus",
-  "commit": "e63da96",
-  "ran_at": "2026-12-02T03:44:04.226117+00:00",
-  "raw": "{\"edits\": [{\"section\": \"summary\", \"op\": \"replace\", \"value\": \"Backend and data engineer with six years building well-tested Python and Java services, data pipelines, and developer-facing tooling for production distributed systems. At Northbeam Logistics, built a shared Spring Boot starter library rolled out across 8 services that cut new-service bootstrap from 2 weeks to 3 days; at Anchor Data Systems, rebuilt a 200GB nightly warehouse load around change data capture, cutting the load window from 6 hours to 45 minutes. A collaborative builder who works with the people using the work, from scoping a self-serve reporting dashboard with sales and support to reviewing a shared analytics schema weekly with 8 downstream teams.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-0-b0\", \"value\": \"Cut cross-team release conflicts 60% and routine change lead time from 3 days to under a day by leading the split of the order-processing monolith into Java and Spring Boot microservices behind Kafka topics, giving each of the 6 core services its own deploy pipeline and contract tests.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-0-b1\", \"value\": \"Improved order-database latency and resource efficiency during peak shipping, cutting p95 read latency 45% and PostgreSQL CPU usage 30% in the next peak week, by adding a Redis cache in front of cart and pricing reads with a 5-minute TTL and a write-time invalidation hook.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-2-b0\", \"value\": \"Freed roughly a sprint of engineering time a month by partnering with the sales and support teams to scope a self-serve React and JavaScript dashboard that replaced 12 recurring spreadsheet report requests and let non-engineers add a metric without a ticket.\"}, {\"section\": \"projects\", \"op\": \"replace\", \"target\": \"proj-0-desc\", \"value\": \"Personal project: developer-facing retrieval-augmented question-answering tool over 500 internal engineering wiki pages\"}], \"no_coverage\": false}",
+  "commit": "4e390e3",
+  "ran_at": "2026-12-02T04:06:19.867303+00:00",
+  "raw": "{\"edits\": [{\"section\": \"summary\", \"op\": \"replace\", \"value\": \"Backend and data engineer with six years shipping production Python and Java services, distributed systems, and data pipelines, most recently on a 40-service fulfillment platform at Northbeam Logistics. Builds developer-facing tooling and tunes production systems for speed and resource efficiency, including a shared Spring Boot starter library that cut new-service bootstrap from 2 weeks to 3 days and a change data capture rebuild that cut a nightly warehouse load from 6 hours to 45 minutes. Writes well-tested code gated by CI/CD, builds collaboratively with downstream teams, and built DocQuery, a personal retrieval-augmented question-answering service on an LLM API.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-0-b0\", \"value\": \"Cut cross-team release conflicts 60% and routine-change lead time from 3 days to under a day by leading the split of the Java order-processing monolith into Spring Boot microservices behind Kafka topics, giving each of the 6 core services its own deploy pipeline and contract tests.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-0-b1\", \"value\": \"Cut p95 read latency 45% and PostgreSQL CPU usage 30% during the next peak shipping week by adding a Redis cache in front of the order database's cart and pricing reads, with a 5-minute TTL and invalidation on writes.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-0-b2\", \"value\": \"Cut new-service onboarding from 3 days to half a day by containerizing all 12 backend services with Docker on a standardized base image and moving deployment from hand-built EC2 AMIs to AWS ECS with a shared Terraform module for task definitions.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-0-b3\", \"value\": \"Cut new-service bootstrap from 2 weeks to 3 days by building an internal, developer-facing Spring Boot starter library with shared auth, structured logging, and health-check endpoints and rolling it out across 8 services, so every service reports consistent health metrics.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-1-b3\", \"value\": \"Cut reporting bugs escalated to support 50% quarter over quarter by rewriting 6 internal REST APIs for the finance and marketing data pipelines in Python with a shared routing layer, well-tested code at 90% branch coverage, and a GitHub Actions CI/CD pipeline gating every merge.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-2-b1\", \"value\": \"Cut self-serve dashboard load time from 9 seconds to under 2 seconds, and support retired its spreadsheet backup within a month, by rewriting the JavaScript data-fetching layer with incremental loading and building the Python API behind it with test-driven development, covering 85% of branches with pytest.\"}], \"no_coverage\": false}",
   "output": {
     "edits": [
       {
         "section": "summary",
         "op": "replace",
-        "value": "Backend and data engineer with six years building well-tested Python and Java services, data pipelines, and developer-facing tooling for production distributed systems. At Northbeam Logistics, built a shared Spring Boot starter library rolled out across 8 services that cut new-service bootstrap from 2 weeks to 3 days; at Anchor Data Systems, rebuilt a 200GB nightly warehouse load around change data capture, cutting the load window from 6 hours to 45 minutes. A collaborative builder who works with the people using the work, from scoping a self-serve reporting dashboard with sales and support to reviewing a shared analytics schema weekly with 8 downstream teams."
+        "value": "Backend and data engineer with six years shipping production Python and Java services, distributed systems, and data pipelines, most recently on a 40-service fulfillment platform at Northbeam Logistics. Builds developer-facing tooling and tunes production systems for speed and resource efficiency, including a shared Spring Boot starter library that cut new-service bootstrap from 2 weeks to 3 days and a change data capture rebuild that cut a nightly warehouse load from 6 hours to 45 minutes. Writes well-tested code gated by CI/CD, builds collaboratively with downstream teams, and built DocQuery, a personal retrieval-augmented question-answering service on an LLM API."
       },
       {
         "section": "experience",
         "op": "replace",
         "target": "exp-0-b0",
-        "value": "Cut cross-team release conflicts 60% and routine change lead time from 3 days to under a day by leading the split of the order-processing monolith into Java and Spring Boot microservices behind Kafka topics, giving each of the 6 core services its own deploy pipeline and contract tests."
+        "value": "Cut cross-team release conflicts 60% and routine-change lead time from 3 days to under a day by leading the split of the Java order-processing monolith into Spring Boot microservices behind Kafka topics, giving each of the 6 core services its own deploy pipeline and contract tests."
       },
       {
         "section": "experience",
         "op": "replace",
         "target": "exp-0-b1",
-        "value": "Improved order-database latency and resource efficiency during peak shipping, cutting p95 read latency 45% and PostgreSQL CPU usage 30% in the next peak week, by adding a Redis cache in front of cart and pricing reads with a 5-minute TTL and a write-time invalidation hook."
+        "value": "Cut p95 read latency 45% and PostgreSQL CPU usage 30% during the next peak shipping week by adding a Redis cache in front of the order database's cart and pricing reads, with a 5-minute TTL and invalidation on writes."
       },
       {
         "section": "experience",
         "op": "replace",
-        "target": "exp-2-b0",
-        "value": "Freed roughly a sprint of engineering time a month by partnering with the sales and support teams to scope a self-serve React and JavaScript dashboard that replaced 12 recurring spreadsheet report requests and let non-engineers add a metric without a ticket."
+        "target": "exp-0-b2",
+        "value": "Cut new-service onboarding from 3 days to half a day by containerizing all 12 backend services with Docker on a standardized base image and moving deployment from hand-built EC2 AMIs to AWS ECS with a shared Terraform module for task definitions."
       },
       {
-        "section": "projects",
+        "section": "experience",
         "op": "replace",
-        "target": "proj-0-desc",
-        "value": "Personal project: developer-facing retrieval-augmented question-answering tool over 500 internal engineering wiki pages"
+        "target": "exp-0-b3",
+        "value": "Cut new-service bootstrap from 2 weeks to 3 days by building an internal, developer-facing Spring Boot starter library with shared auth, structured logging, and health-check endpoints and rolling it out across 8 services, so every service reports consistent health metrics."
+      },
+      {
+        "section": "experience",
+        "op": "replace",
+        "target": "exp-1-b3",
+        "value": "Cut reporting bugs escalated to support 50% quarter over quarter by rewriting 6 internal REST APIs for the finance and marketing data pipelines in Python with a shared routing layer, well-tested code at 90% branch coverage, and a GitHub Actions CI/CD pipeline gating every merge."
+      },
+      {
+        "section": "experience",
+        "op": "replace",
+        "target": "exp-2-b1",
+        "value": "Cut self-serve dashboard load time from 9 seconds to under 2 seconds, and support retired its spreadsheet backup within a month, by rewriting the JavaScript data-fetching layer with incremental loading and building the Python API behind it with test-driven development, covering 85% of branches with pytest."
       }
     ],
     "no_coverage": false

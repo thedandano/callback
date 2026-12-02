@@ -1,28 +1,39 @@
 {
   "host": "claude",
   "model": "opus",
-  "commit": "e63da96",
-  "ran_at": "2026-12-02T03:40:44.693043+00:00",
-  "raw": "{\"edits\": [{\"section\": \"experience\", \"target\": \"exp-0-b0\", \"op\": \"replace\", \"value\": \"Cut checkout p95 latency 40% for 2M monthly orders and on-call pages from 6 a week to 1 by rebuilding the API on FastAPI with PostgreSQL connection pooling, adding Datadog dashboards for every endpoint, and load-testing each release against production traffic replays\"}, {\"section\": \"experience\", \"target\": \"exp-0-b2\", \"op\": \"replace\", \"value\": \"Cut time to production for a new service from a week to one pull request across 12 checkout services by writing reusable Terraform modules for AWS ECS task definitions and wiring the plan output into every pull request\"}, {\"section\": \"skills\", \"op\": \"add\", \"value\": \"Datadog\", \"category\": \"Practices\"}], \"no_coverage\": false}",
+  "commit": "4e390e3",
+  "ran_at": "2026-12-02T04:02:49.611028+00:00",
+  "raw": "{\"edits\": [{\"section\": \"summary\", \"op\": \"replace\", \"value\": \"Backend engineer with 5 years building Python services on AWS, most recently building distributed systems for Acme Corp's 12-service checkout platform at 2M orders/month. Cut checkout p95 latency 40% and on-call pages from 6 a week to 1.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-0-context\", \"value\": \"Backend Engineer · Checkout Platform · 12 services, 2M orders/month · Python, FastAPI, PostgreSQL, Redis, AWS ECS, Terraform, Datadog\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-0-b0\", \"value\": \"Cut checkout p95 latency 40% across 2M monthly orders and on-call pages from 6 a week to 1 by rebuilding the API on FastAPI with PostgreSQL connection pooling, adding Datadog dashboards for every endpoint, and load-testing each release against production traffic replays\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-0-b2\", \"value\": \"Cut new-service time to production from one week to a single pull request for 12 checkout services by writing reusable Terraform modules for AWS ECS task definitions and wiring the plan output into every pull request\"}, {\"section\": \"skills\", \"op\": \"add\", \"value\": \"Datadog\", \"category\": \"Cloud & Infrastructure\"}], \"no_coverage\": false}",
   "output": {
     "edits": [
       {
-        "section": "experience",
-        "target": "exp-0-b0",
+        "section": "summary",
         "op": "replace",
-        "value": "Cut checkout p95 latency 40% for 2M monthly orders and on-call pages from 6 a week to 1 by rebuilding the API on FastAPI with PostgreSQL connection pooling, adding Datadog dashboards for every endpoint, and load-testing each release against production traffic replays"
+        "value": "Backend engineer with 5 years building Python services on AWS, most recently building distributed systems for Acme Corp's 12-service checkout platform at 2M orders/month. Cut checkout p95 latency 40% and on-call pages from 6 a week to 1."
       },
       {
         "section": "experience",
-        "target": "exp-0-b2",
         "op": "replace",
-        "value": "Cut time to production for a new service from a week to one pull request across 12 checkout services by writing reusable Terraform modules for AWS ECS task definitions and wiring the plan output into every pull request"
+        "target": "exp-0-context",
+        "value": "Backend Engineer · Checkout Platform · 12 services, 2M orders/month · Python, FastAPI, PostgreSQL, Redis, AWS ECS, Terraform, Datadog"
+      },
+      {
+        "section": "experience",
+        "op": "replace",
+        "target": "exp-0-b0",
+        "value": "Cut checkout p95 latency 40% across 2M monthly orders and on-call pages from 6 a week to 1 by rebuilding the API on FastAPI with PostgreSQL connection pooling, adding Datadog dashboards for every endpoint, and load-testing each release against production traffic replays"
+      },
+      {
+        "section": "experience",
+        "op": "replace",
+        "target": "exp-0-b2",
+        "value": "Cut new-service time to production from one week to a single pull request for 12 checkout services by writing reusable Terraform modules for AWS ECS task definitions and wiring the plan output into every pull request"
       },
       {
         "section": "skills",
         "op": "add",
         "value": "Datadog",
-        "category": "Practices"
+        "category": "Cloud & Infrastructure"
       }
     ],
     "no_coverage": false

@@ -187,6 +187,13 @@ uv run pytest -m local evals/                          # E1 + E2 checks over the
 # failing: ashby edits anyway and writes "resource efficiency" (now a plain miss of a stated
 # rule); cedar "under 1" for the wiki's "under a day"; greenhouse "generative AI" and
 # "maintainability" with no stated source. One run; treat as noisy.
+# Re-run after the last no_coverage clause (no PDF, non-empty gap): E2 4/8 (71/90); this is the
+# saved run. Four runs under the named-tools rule scored 72, 71, 75 and 71 check points, so the
+# spread between runs is about 4 points and 2 cases. The step from main (58) and from the bullet
+# labels alone (68) is outside that spread; differences among the last four are not. No rejected
+# edit and no Git in the saved run. Failing: jane-doe "distributed systems"; ashby edits where
+# the key expects no_coverage; greenhouse "generative AI" / "maintainability"; reddit "BS in
+# Computer Science" (education says B.S., Computer Science) and "communication skills".
 
 ```
 
