@@ -2,10 +2,7 @@
 
 from fastmcp import Context
 from fastmcp.server.elicitation import AcceptedElicitation
-try:
-    from mcp.shared.exceptions import McpError
-except ImportError:  # mcp 2.x renamed it
-    from mcp.shared.exceptions import MCPError as McpError
+from mcp.shared.exceptions import McpError
 from mcp.types import ClientCapabilities, ElicitationCapability
 
 from callback.config.logging import log
