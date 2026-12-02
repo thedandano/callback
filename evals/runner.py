@@ -66,7 +66,8 @@ EDIT_SCHEMA = (
     "    of experience entry N, exp-N-context sets the context line, proj-N replaces a whole\n"
     "    project, proj-end appends one project, proj-N-desc / proj-N-bM edit a project's\n"
     "    description or bullet; N and M count from 0, as in the target ids in\n"
-    "    <trim_candidates>)\n"
+    "    <trim_candidates>. An experience bullet can be replaced or removed, never added:\n"
+    "    to bring in stronger evidence, replace a weaker bullet)\n"
     "  value: str | dict (required for add/replace; a project add/replacement is a\n"
     "    {name, description, bullets} object)\n"
     "  category: str (optional, the skills category to add into)\n"
@@ -180,8 +181,9 @@ def tailor_prompt(case: TailorCase) -> str:
         'submit_tailor as one JSON object: {"edits": [...], "no_coverage": false}. Respond with '
         "only that JSON object: no prose, no code fence.\n\n"
         f"{EDIT_SCHEMA}\n"
-        'Set "no_coverage": true with "edits": [] only when no truthful, evidence-backed edit '
-        "exists.\n\n"
+        'Set "no_coverage": true with "edits": [] when no missing keyword in <score_gaps> can '
+        "be truthfully covered from the resume or the wiki pages. Do not send polish-only edits "
+        "in that case.\n\n"
         f"{TAILOR_INSTRUCTIONS}\n"
         "- Keyword mapping, not stuffing: use key_responsibilities as the employer's "
         "problems first. Map only evidenced keywords into real bullets.\n"

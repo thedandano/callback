@@ -792,6 +792,8 @@ def test_tailor_prompt_carries_every_input():
         "has_schema": "section: str (summary | skills | experience | projects)" in prompt,
         "has_bullet_ids": '"target": "exp-0-b0"' in prompt,
         "says_count_from_zero": "N and M count from 0" in prompt,
+        "says_no_bullet_add": "can be replaced or removed, never added" in prompt,
+        "says_when_no_coverage": "Do not send polish-only edits" in prompt,
     }
 
     expected = {k: True for k in actual}

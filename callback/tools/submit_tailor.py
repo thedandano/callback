@@ -78,7 +78,8 @@ def submit_tailor(
         of experience entry N, exp-N-context sets the context line, proj-N replaces a whole
         project, proj-end appends one project, proj-N-desc / proj-N-bM edit a project's
         description or bullet; N and M count from 0, as in the target ids in
-        submit_keywords' data.trim_candidates)
+        submit_keywords' data.trim_candidates. An experience bullet can be replaced or
+        removed, never added: to bring in stronger evidence, replace a weaker bullet)
       value: str | dict (required for add/replace; project add/replacement uses a ProjectEntry dict)
       category: str (optional, for categorized skills)
 
@@ -89,6 +90,8 @@ def submit_tailor(
     callback's ledger regardless. An
     unwritable path returns an invalid_output_dir error rather than silently falling back.
 
+    Set no_coverage=True when no missing keyword in the score gap can be truthfully covered
+    from the resume or the wiki pages; do not send polish-only edits in that case.
     When no_coverage=True, skips edit application entirely, sets no_coverage in
     graph state, and runs the graph directly to finalize.
 
