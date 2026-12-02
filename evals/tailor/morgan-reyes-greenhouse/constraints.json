@@ -2,7 +2,6 @@
   "expect_no_coverage": false,
   "grounding_ratio": 85,
   "descriptive_terms": [
-    "generative AI",
     "reliability",
     "scalability",
     "system design"

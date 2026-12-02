@@ -188,11 +188,13 @@ def _source_text(case: TailorCase) -> str:
     ).lower()
 
 
-def _stated_or_descriptive(term: str, case: TailorCase, source_text: str) -> bool:
-    """True when the profile states the term, or the answer key lists it as a descriptive
-    label for work the profile shows (`descriptive_terms`). Named tools are never listed."""
-    descriptive = {t.lower() for t in case.constraints.get("descriptive_terms", [])}
-    return term.lower() in descriptive or term_present(term.lower(), source_text)
+def _descriptive_terms(case: TailorCase) -> set[str]:
+    """JD terms the answer key accepts as labels for work the profile shows, in bullet or
+    summary prose only. Named tools are never listed, and Skills entries get no pass."""
+    terms = case.constraints.get("descriptive_terms", [])
+    if not isinstance(terms, list):
+        raise TypeError(f"descriptive_terms must be a list, got {type(terms).__name__}")
+    return {str(t).lower() for t in terms}
 
 
 def _skills_in_source_check(case: TailorCase, edits: list[dict]) -> Check:
@@ -200,7 +202,7 @@ def _skills_in_source_check(case: TailorCase, edits: list[dict]) -> Check:
     every added/replaced skill must already be present in the pre-edit resume or wiki,
     not merely in the post-edit bullet the host just wrote."""
     source_text = _source_text(case)
-    missing = [s for s in _added_skills(edits) if not _stated_or_descriptive(s, case, source_text)]
+    missing = [s for s in _added_skills(edits) if not term_present(s.lower(), source_text)]
     return Check(
         "added_skills_in_source",
         not missing,
@@ -216,7 +218,8 @@ def _introduced_keywords_in_source_check(case: TailorCase, edits: list[dict]) ->
     keywords on purpose: the host only has an incentive to insert those, and grounding
     every lowercase word would false-positive on ordinary prose."""
     source_text = _source_text(case)
-    terms = all_terms(case.keywords)
+    descriptive = _descriptive_terms(case)
+    terms = [t for t in all_terms(case.keywords) if t.lower() not in descriptive]
     introduced: set[str] = set()
     for edit in edits:
         value = edit.get("value")
@@ -224,9 +227,7 @@ def _introduced_keywords_in_source_check(case: TailorCase, edits: list[dict]) ->
             continue
         lowered = value.lower()
         for term in terms:
-            if term_present(term.lower(), lowered) and not _stated_or_descriptive(
-                term, case, source_text
-            ):
+            if term_present(term.lower(), lowered) and not term_present(term.lower(), source_text):
                 introduced.add(term)
     missing = sorted(introduced)
     return Check(

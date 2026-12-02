@@ -74,9 +74,11 @@ def submit_tailor(
     Accepts a list of port.Edit-style dicts. Each edit must have:
       section: str (summary | skills | experience | projects)
       op: str (add | replace | remove)
-      target: str (required for experience/projects; use proj-N to replace a whole project,
-        proj-end to append one project, exp-N-bM/proj-N-bM to remove bullets; N and M count
-        from 0, as in the target ids in submit_keywords' data.trim_candidates)
+      target: str (required for experience/projects; exp-N-bM replaces or removes bullet M
+        of experience entry N, exp-N-context sets the context line, proj-N replaces a whole
+        project, proj-end appends one project, proj-N-desc / proj-N-bM edit a project's
+        description or bullet; N and M count from 0, as in the target ids in
+        submit_keywords' data.trim_candidates)
       value: str | dict (required for add/replace; project add/replacement uses a ProjectEntry dict)
       category: str (optional, for categorized skills)
 

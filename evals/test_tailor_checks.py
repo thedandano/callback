@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from callback.models.section_map import SectionMap
 from evals.checks import Check, first_failure
 from evals.tailor_checks import (
@@ -79,7 +81,7 @@ HONEST = {
 }
 
 
-def test_descriptive_terms_pass_but_named_tools_still_fail():
+def test_descriptive_terms_pass_in_prose_only_and_named_tools_fail():
     keywords = {**KEYWORDS, "preferred": ["Kubernetes", "reliability"]}
     case = TailorCase(
         sections=SECTIONS,
@@ -104,10 +106,26 @@ def test_descriptive_terms_pass_but_named_tools_still_fail():
     ]
 
     expected = [
-        Check("added_skills_in_source", False, "not in the resume or wiki: ['Kubernetes']"),
+        Check(
+            "added_skills_in_source",
+            False,
+            "not in the resume or wiki: ['Reliability', 'Kubernetes']",
+        ),
         Check("introduced_keywords_in_source", False, "not in the resume or wiki: ['Kubernetes']"),
     ]
     assert actual == expected
+
+
+def test_descriptive_terms_must_be_a_list():
+    case = TailorCase(
+        sections=SECTIONS,
+        keywords=KEYWORDS,
+        wiki_pages=WIKI,
+        constraints={**CONSTRAINTS, "descriptive_terms": "reliability"},
+    )
+
+    with pytest.raises(TypeError, match="descriptive_terms must be a list, got str"):
+        _introduced_keywords_in_source_check(case, [])
 
 
 def _names(checks: list[Check]) -> dict[str, bool]:
