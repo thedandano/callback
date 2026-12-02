@@ -1,9 +1,9 @@
 {
   "host": "claude",
   "model": "opus",
-  "commit": "9a2e833",
-  "ran_at": "2026-10-21T06:35:32.192232+00:00",
-  "raw": "{\"title\":\"Applied ML Engineer\",\"company\":\"Deepgram\",\"required\":[\"Python\",\"deep learning stack\",\"ML pipelines\",\"inference optimization\",\"batching\",\"distributed systems\",\"GPU compute\"],\"required_any\":[[\"training orchestration\",\"evaluation harnesses\",\"model packaging\",\"deployment\",\"CI/CD for models\"],[\"cloud\",\"bare metal\"]],\"preferred\":[\"research-to-production handoff\",\"automated model evaluation\",\"release-gating systems\",\"regression detection\",\"hybrid infrastructure\",\"on-premise GPU clusters\",\"workload orchestration\",\"inference optimization\",\"internal platforms\",\"developer-facing tooling\"],\"preferred_any\":[[\"speech\",\"audio\",\"real-time/streaming ML\"],[\"quantization\",\"distillation\",\"compilation\",\"runtime tuning\"]],\"location\":\"Remote\",\"seniority\":\"senior\",\"team\":\"Engineering\",\"key_responsibilities\":[\"Own the research-to-production pipeline, turning research checkpoints into deployed, monitored, scaled production models\",\"Partner with research scientists to productionize new models with robust, reproducible, well-tested training and evaluation workflows\",\"Build and extend tooling and abstractions for moving models through training, evaluation, packaging, and deployment\",\"Design and own model release gates including automated evaluation, regression detection, and quality/latency/throughput checks\",\"Optimize models and serving for production: efficient inference, batching, memory and latency tuning, and profiling\",\"Strengthen the build and delivery layer for models across GPU compute and cloud environments\",\"Establish benchmarking and validation from model development through production\",\"Instrument production model behavior and feed results back to research\"],\"pay_range_min\":150000,\"pay_range_max\":220000}",
+  "commit": "b64a953",
+  "ran_at": "2026-12-01T21:59:30.138127+00:00",
+  "raw": "{\"title\":\"Applied ML Engineer\",\"company\":\"Deepgram\",\"required\":[\"Python\",\"deep learning stack\",\"ML pipelines\",\"inference optimization\",\"batching\",\"distributed systems\",\"GPU compute\"],\"required_any\":[[\"training orchestration\",\"evaluation harnesses\",\"model packaging\",\"CI/CD\"]],\"preferred\":[\"research-to-production\",\"automated model evaluation\",\"release-gating\",\"regression detection\",\"hybrid infrastructure\",\"on-premise GPU clusters\",\"workload orchestration\",\"inference optimization\"],\"preferred_any\":[[\"speech\",\"audio\",\"real-time\",\"streaming\"],[\"quantization\",\"distillation\",\"compilation\",\"runtime tuning\"],[\"internal platforms\",\"developer-facing tooling\"]],\"location\":\"Remote\",\"seniority\":\"senior\",\"team\":\"Engineering\",\"key_responsibilities\":[\"Own the research-to-production pipeline, turning research checkpoints into deployed, monitored, scaled production models\",\"Partner with research scientists to productionize new models with robust, reproducible, well-tested training and evaluation workflows\",\"Build and extend tooling and abstractions for moving models through training, evaluation, packaging, and deployment\",\"Design and own model release gates including automated evaluation, regression detection, and quality/latency/throughput checks\",\"Optimize models and serving for production via efficient inference, batching, memory and latency tuning, and profiling\",\"Strengthen the model build and delivery layer across custom GPU compute and cloud infrastructure\",\"Establish benchmarking and validation from model development through production\",\"Instrument production model behavior and feed insights back to research\"],\"pay_range_min\":150000,\"pay_range_max\":220000}",
   "output": {
     "title": "Applied ML Engineer",
     "company": "Deepgram",
@@ -21,37 +21,35 @@
         "training orchestration",
         "evaluation harnesses",
         "model packaging",
-        "deployment",
-        "CI/CD for models"
-      ],
-      [
-        "cloud",
-        "bare metal"
+        "CI/CD"
       ]
     ],
     "preferred": [
-      "research-to-production handoff",
+      "research-to-production",
       "automated model evaluation",
-      "release-gating systems",
+      "release-gating",
       "regression detection",
       "hybrid infrastructure",
       "on-premise GPU clusters",
       "workload orchestration",
-      "inference optimization",
-      "internal platforms",
-      "developer-facing tooling"
+      "inference optimization"
     ],
     "preferred_any": [
       [
         "speech",
         "audio",
-        "real-time/streaming ML"
+        "real-time",
+        "streaming"
       ],
       [
         "quantization",
         "distillation",
         "compilation",
         "runtime tuning"
+      ],
+      [
+        "internal platforms",
+        "developer-facing tooling"
       ]
     ],
     "location": "Remote",
@@ -62,10 +60,10 @@
       "Partner with research scientists to productionize new models with robust, reproducible, well-tested training and evaluation workflows",
       "Build and extend tooling and abstractions for moving models through training, evaluation, packaging, and deployment",
       "Design and own model release gates including automated evaluation, regression detection, and quality/latency/throughput checks",
-      "Optimize models and serving for production: efficient inference, batching, memory and latency tuning, and profiling",
-      "Strengthen the build and delivery layer for models across GPU compute and cloud environments",
+      "Optimize models and serving for production via efficient inference, batching, memory and latency tuning, and profiling",
+      "Strengthen the model build and delivery layer across custom GPU compute and cloud infrastructure",
       "Establish benchmarking and validation from model development through production",
-      "Instrument production model behavior and feed results back to research"
+      "Instrument production model behavior and feed insights back to research"
     ],
     "pay_range_min": 150000,
     "pay_range_max": 220000

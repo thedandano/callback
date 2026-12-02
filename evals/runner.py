@@ -211,6 +211,10 @@ def _claude_cmd(model: str | None) -> list[str]:
         "",
         "--setting-sources",
         "",
+        # Pinned: --setting-sources "" drops the user's effortLevel, and the
+        # recorded baseline (2026-12-01) ran at xhigh.
+        "--effort",
+        "xhigh",
     ]
     return cmd + (["--model", model] if model else [])
 

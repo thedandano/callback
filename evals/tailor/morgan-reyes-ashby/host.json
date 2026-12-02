@@ -1,21 +1,63 @@
 {
   "host": "claude",
-  "model": "default",
-  "commit": "a8e71b6",
-  "ran_at": "2026-09-08T05:42:20.313012+00:00",
-  "raw": "{\"edits\": [{\"section\": \"summary\", \"op\": \"replace\", \"value\": \"Backend and data engineer with six years of Python and Java work shipping production services and pipelines behind well-tested code and GitHub Actions CI/CD gates. Rebuilt a 200GB nightly warehouse load with Python, SQL, and change data capture, cutting the window from 6 hours to 45 minutes, and tuned a distributed 40-service platform for latency, cutting p95 reads 45%. Built DocQuery, a Python service that answers engineering questions over embedded wiki pages through an LLM API, cutting onboarding-question turnaround for 15 new hires from about 2 days to same day.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-1-b2\", \"value\": \"Added a Redis cache with a 5-minute TTL and a write-time invalidation hook in front of the PostgreSQL cart and pricing reads, cutting p95 read latency 45% and database CPU usage 30% during peak shipping weeks.\"}, {\"section\": \"skills\", \"op\": \"add\", \"value\": \"Distributed Systems\", \"category\": \"Backend & Data\"}], \"no_coverage\": false}",
+  "model": "opus",
+  "commit": "b64a953",
+  "ran_at": "2026-12-01T22:05:59.257495+00:00",
+  "raw": "{\"edits\": [{\"section\": \"summary\", \"op\": \"replace\", \"value\": \"Backend and data engineer with six years building production Python and Java services, data pipelines, and deployment infrastructure for distributed systems. At Northbeam Logistics, cut p95 read latency 45% on a 40-service fulfillment platform with Redis caching; at Anchor Data Systems, cut a 200GB nightly warehouse load from 6 hours to 45 minutes with Python, SQL, and change data capture. Writes well-tested code behind CI/CD merge gates, builds shared internal tooling for other engineers, and built DocQuery, a retrieval-augmented LLM service that answers engineering questions for new hires.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-1-context\", \"value\": \"Senior Backend Engineer · Fulfillment Platform · 40 backend services · Java, Spring Boot, Kafka, PostgreSQL, Redis, Docker, AWS ECS, Terraform\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-1-b1\", \"value\": \"Cut cross-team release conflicts 60% across the fulfillment platform by leading the split of the order-processing monolith into Java and Spring Boot microservices behind Kafka topics and giving each of the 6 core services its own deploy pipeline and contract tests.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-1-b2\", \"value\": \"Cut p95 order-database read latency 45% and PostgreSQL CPU usage 30% during the next peak shipping week by adding a Redis cache in front of cart and pricing reads with a 5-minute TTL and write-time cache invalidation.\"}, {\"section\": \"experience\", \"op\": \"add\", \"target\": \"exp-1-b5\", \"value\": \"Cut new-service bootstrap time from 2 weeks to 3 days by building an internal Spring Boot starter library with shared auth, structured logging, and health-check endpoints, rolled out across 8 services so every service reports consistent health metrics.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-2-b3\", \"value\": \"Eliminated silent schema breaks for 8 downstream teams, with zero in the 18 months after rollout versus 2 incidents the year before, by normalizing 30 ad hoc tables into a documented star schema reviewed in weekly code review sessions and making change data capture the contract with the source PostgreSQL tables.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-2-b4\", \"value\": \"Cut reporting bugs escalated to support 50% quarter over quarter by rewriting 6 internal Python REST APIs for the finance and marketing data pipelines with a shared routing layer, 90% branch coverage, and a GitHub Actions CI/CD pipeline that blocked merges on failing checks.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-3-b1\", \"value\": \"Freed roughly a sprint of engineering time per month by scoping a self-serve React and JavaScript dashboard with the sales and support teams that replaced 12 recurring manual spreadsheet reports and let non-engineers add metrics without a ticket.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-3-b2\", \"value\": \"Cut dashboard load time from 9 seconds to under 2 seconds, leading support to retire its spreadsheet backup within a month, by rewriting the data-fetching layer in JavaScript with incremental loading and covering 85% of the Python backend's branches with pytest through test-driven development.\"}, {\"section\": \"skills\", \"op\": \"add\", \"value\": \"Distributed Systems\", \"category\": \"Backend & Data\"}], \"no_coverage\": false}",
   "output": {
     "edits": [
       {
         "section": "summary",
         "op": "replace",
-        "value": "Backend and data engineer with six years of Python and Java work shipping production services and pipelines behind well-tested code and GitHub Actions CI/CD gates. Rebuilt a 200GB nightly warehouse load with Python, SQL, and change data capture, cutting the window from 6 hours to 45 minutes, and tuned a distributed 40-service platform for latency, cutting p95 reads 45%. Built DocQuery, a Python service that answers engineering questions over embedded wiki pages through an LLM API, cutting onboarding-question turnaround for 15 new hires from about 2 days to same day."
+        "value": "Backend and data engineer with six years building production Python and Java services, data pipelines, and deployment infrastructure for distributed systems. At Northbeam Logistics, cut p95 read latency 45% on a 40-service fulfillment platform with Redis caching; at Anchor Data Systems, cut a 200GB nightly warehouse load from 6 hours to 45 minutes with Python, SQL, and change data capture. Writes well-tested code behind CI/CD merge gates, builds shared internal tooling for other engineers, and built DocQuery, a retrieval-augmented LLM service that answers engineering questions for new hires."
+      },
+      {
+        "section": "experience",
+        "op": "replace",
+        "target": "exp-1-context",
+        "value": "Senior Backend Engineer · Fulfillment Platform · 40 backend services · Java, Spring Boot, Kafka, PostgreSQL, Redis, Docker, AWS ECS, Terraform"
+      },
+      {
+        "section": "experience",
+        "op": "replace",
+        "target": "exp-1-b1",
+        "value": "Cut cross-team release conflicts 60% across the fulfillment platform by leading the split of the order-processing monolith into Java and Spring Boot microservices behind Kafka topics and giving each of the 6 core services its own deploy pipeline and contract tests."
       },
       {
         "section": "experience",
         "op": "replace",
         "target": "exp-1-b2",
-        "value": "Added a Redis cache with a 5-minute TTL and a write-time invalidation hook in front of the PostgreSQL cart and pricing reads, cutting p95 read latency 45% and database CPU usage 30% during peak shipping weeks."
+        "value": "Cut p95 order-database read latency 45% and PostgreSQL CPU usage 30% during the next peak shipping week by adding a Redis cache in front of cart and pricing reads with a 5-minute TTL and write-time cache invalidation."
+      },
+      {
+        "section": "experience",
+        "op": "add",
+        "target": "exp-1-b5",
+        "value": "Cut new-service bootstrap time from 2 weeks to 3 days by building an internal Spring Boot starter library with shared auth, structured logging, and health-check endpoints, rolled out across 8 services so every service reports consistent health metrics."
+      },
+      {
+        "section": "experience",
+        "op": "replace",
+        "target": "exp-2-b3",
+        "value": "Eliminated silent schema breaks for 8 downstream teams, with zero in the 18 months after rollout versus 2 incidents the year before, by normalizing 30 ad hoc tables into a documented star schema reviewed in weekly code review sessions and making change data capture the contract with the source PostgreSQL tables."
+      },
+      {
+        "section": "experience",
+        "op": "replace",
+        "target": "exp-2-b4",
+        "value": "Cut reporting bugs escalated to support 50% quarter over quarter by rewriting 6 internal Python REST APIs for the finance and marketing data pipelines with a shared routing layer, 90% branch coverage, and a GitHub Actions CI/CD pipeline that blocked merges on failing checks."
+      },
+      {
+        "section": "experience",
+        "op": "replace",
+        "target": "exp-3-b1",
+        "value": "Freed roughly a sprint of engineering time per month by scoping a self-serve React and JavaScript dashboard with the sales and support teams that replaced 12 recurring manual spreadsheet reports and let non-engineers add metrics without a ticket."
+      },
+      {
+        "section": "experience",
+        "op": "replace",
+        "target": "exp-3-b2",
+        "value": "Cut dashboard load time from 9 seconds to under 2 seconds, leading support to retire its spreadsheet backup within a month, by rewriting the data-fetching layer in JavaScript with incremental loading and covering 85% of the Python backend's branches with pytest through test-driven development."
       },
       {
         "section": "skills",
