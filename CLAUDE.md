@@ -166,14 +166,19 @@ uv run pytest -m local evals/                          # E1 + E2 checks over the
 # used to relabel work the profile does describe. One run; treat as noisy.
 # updated 2026-12-01 (named tools vs descriptive terms): the tailor instructions now say a named
 # tool, language, framework, product or vendor may be added only when the resume or wiki names it
-# (GitHub Actions does not show Git), while a descriptive term may label work the evidence shows.
-# The eval follows the same line: `descriptive_terms` in a case's constraints.json lists the JD
-# terms one reviewer accepted as honest labels (system architecture, reliability, API design, ...);
-# named tools are never listed. The previous run re-graded under the new key: 4/8. Fresh Opus run
-# at xhigh under the new rule: E2 5/8 (72/90). Git is no longer added. Still failing: ashby edits
-# where the key expects no_coverage (and one edit aimed past the last bullet), greenhouse "under 1
-# day" read as an ungrounded number, qualcomm adds "Unit Testing" (profile says pytest and
-# test-driven development). One run; treat as noisy.
+# (GitHub Actions does not show Git), while a descriptive term may label work the evidence shows,
+# in a bullet or the summary, never in Skills. The eval follows the same line: `descriptive_terms`
+# in a case's constraints.json lists the JD terms one reviewer accepted as honest labels (system
+# architecture, reliability, API design, ...); only introduced_keywords_in_source honours it, and
+# named tools are never listed. The list was chosen after reading the model's output, so part of
+# any gain is the answer key moving. Two Opus runs at xhigh on near-identical instructions: E2 5/8
+# (72/90), then 3/8 (71/90) after the "never in Skills" wording - same points, different cases, so
+# the pass count is noise at this size; read the check points. Git was not added in either run.
+# Recurring in the last three runs: an `add` aimed at `exp-0` (the model tries to append a bullet
+# to a job, which the tool cannot do, and neither the schema nor the description says so). Other
+# failures in the recorded run: ashby edits where the key expects no_coverage; grounding misses on
+# reworded numbers ('2-year', '12-service'); jane-doe "distributed systems" and greenhouse
+# "generative AI" / "maintainability" used without a stated source.
 
 ```
 

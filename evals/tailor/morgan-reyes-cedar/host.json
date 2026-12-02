@@ -1,69 +1,57 @@
 {
   "host": "claude",
   "model": "opus",
-  "commit": "2a6ba71",
-  "ran_at": "2026-12-02T02:13:17.099530+00:00",
-  "raw": "{\"edits\": [{\"section\": \"summary\", \"op\": \"replace\", \"value\": \"Backend and data engineer with six years building production systems, APIs, and data pipelines on PostgreSQL and AWS. At Northbeam Logistics, led the redesign of the order-processing system architecture from a Java monolith to Spring Boot microservices on Kafka, cutting cross-team release conflicts 60%. At Anchor Data Systems, rebuilt a nightly warehouse load with Python, SQL, and change data capture, cutting the load window from 6 hours to 45 minutes.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-0-b0\", \"value\": \"Cut cross-team release conflicts 60% and brought routine changes from 3 days to under a day to ship by leading the redesign of the order-processing system architecture from a Java monolith into Spring Boot microservices behind Kafka topics, giving each of 6 core services its own deploy pipeline and contract tests.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-0-b1\", \"value\": \"Cut p95 read latency on the PostgreSQL order database 45% and its CPU usage 30% in the next peak shipping week by adding a Redis cache in front of cart and pricing reads with a 5-minute TTL and cache invalidation on writes.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-1-b2\", \"value\": \"Held silent schema breaks at zero for 18 months after rollout, down from 2 incidents the prior year, by setting relational data modeling standards that normalized 30 ad hoc analytics tables into a documented star schema and making change data capture (CDC) the contract between source PostgreSQL tables and 8 downstream teams.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-1-b3\", \"value\": \"Cut untested changes reaching the data pipelines to zero and code review turnaround from 2 days to same-day by rewriting 6 internal REST APIs for finance and marketing in Python on a shared routing layer with 90% branch coverage, gated by a GitHub Actions CI/CD pipeline that ran tests and linted SQL migrations before every merge.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-2-b0\", \"value\": \"Freed roughly a sprint of engineering time a month by working with sales and support to replace 12 recurring spreadsheet report requests with a self-serve React dashboard that let non-engineers add metrics without a ticket.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-2-b1\", \"value\": \"Cut dashboard load time from 9 seconds to under 2 seconds, letting support retire its spreadsheet backup within a month, by rewriting the JavaScript data-fetching layer with incremental loading and test-driving the Python API behind it to 85% branch coverage with pytest.\"}, {\"section\": \"skills\", \"op\": \"add\", \"value\": \"Relational Data Modeling\", \"category\": \"Backend & Data\"}, {\"section\": \"skills\", \"op\": \"add\", \"value\": \"REST APIs\", \"category\": \"Backend & Data\"}, {\"section\": \"skills\", \"op\": \"add\", \"value\": \"System Architecture\", \"category\": \"Practices\"}], \"no_coverage\": false}",
+  "commit": "68b1a24",
+  "ran_at": "2026-12-02T02:31:46.013959+00:00",
+  "raw": "{\"edits\": [{\"section\": \"summary\", \"op\": \"replace\", \"value\": \"Backend and data engineer with six years building APIs, data pipelines, and production systems in Java, Python, PostgreSQL, and AWS. At Northbeam Logistics, led the system architecture migration of a 40-service fulfillment platform's order processing from a monolith to Java and Spring Boot microservices behind Kafka, cutting cross-team release conflicts 60%. At Anchor Data Systems, set relational data modeling standards and rebuilt the nightly warehouse load around change data capture, cutting the load window from 6 hours to 45 minutes.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-0-context\", \"value\": \"Senior Backend Engineer · Fulfillment Platform · 40 microservices · Java, Spring Boot, Kafka, PostgreSQL, Redis, AWS\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-0-b0\", \"value\": \"Cut cross-team release conflicts 60% and routine-change ship time from 3 days to under a day by leading the system architecture redesign of the fulfillment platform's Java order-processing monolith into Spring Boot microservices behind Kafka topics, giving each of 6 core services its own deploy pipeline and contract tests.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-0-b1\", \"value\": \"Cut p95 read latency 45% and PostgreSQL CPU usage 30% during the next peak shipping week by adding a Redis cache in front of the order database's cart and pricing reads, with a 5-minute TTL and a cache-invalidation hook on writes.\"}, {\"section\": \"experience\", \"op\": \"add\", \"target\": \"exp-0\", \"value\": \"Cut new-service bootstrap time from 2 weeks to 3 days by building an internal Spring Boot starter library with shared auth, structured logging, and health-check endpoints and rolling it out across 8 services, which now report consistent health metrics.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-1-b2\", \"value\": \"Eliminated silent schema breaks for 8 downstream teams, from 2 incidents the prior year to zero in the 18 months after rollout, by setting relational data modeling standards that normalized 30 ad hoc analytics tables into a documented star schema and making change data capture (CDC) from the PostgreSQL source tables the contract for downstream consumers.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-1-b3\", \"value\": \"Cut untested changes reaching the data pipelines to zero and code review turnaround from 2 days to same-day by rewriting 6 internal REST APIs for finance and marketing in Python on a shared routing layer with 90% branch coverage, shipped through a GitHub Actions CI/CD pipeline that ran the test suite, linted SQL migrations, and blocked merges on failing checks.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-2-b0\", \"value\": \"Freed roughly a sprint of engineering time a month by working with the sales and support teams to scope and build a self-serve React and JavaScript dashboard that replaced 12 recurring spreadsheet requests and let non-engineers add a metric without a ticket.\"}], \"no_coverage\": false}",
   "output": {
     "edits": [
       {
         "section": "summary",
         "op": "replace",
-        "value": "Backend and data engineer with six years building production systems, APIs, and data pipelines on PostgreSQL and AWS. At Northbeam Logistics, led the redesign of the order-processing system architecture from a Java monolith to Spring Boot microservices on Kafka, cutting cross-team release conflicts 60%. At Anchor Data Systems, rebuilt a nightly warehouse load with Python, SQL, and change data capture, cutting the load window from 6 hours to 45 minutes."
+        "value": "Backend and data engineer with six years building APIs, data pipelines, and production systems in Java, Python, PostgreSQL, and AWS. At Northbeam Logistics, led the system architecture migration of a 40-service fulfillment platform's order processing from a monolith to Java and Spring Boot microservices behind Kafka, cutting cross-team release conflicts 60%. At Anchor Data Systems, set relational data modeling standards and rebuilt the nightly warehouse load around change data capture, cutting the load window from 6 hours to 45 minutes."
+      },
+      {
+        "section": "experience",
+        "op": "replace",
+        "target": "exp-0-context",
+        "value": "Senior Backend Engineer · Fulfillment Platform · 40 microservices · Java, Spring Boot, Kafka, PostgreSQL, Redis, AWS"
       },
       {
         "section": "experience",
         "op": "replace",
         "target": "exp-0-b0",
-        "value": "Cut cross-team release conflicts 60% and brought routine changes from 3 days to under a day to ship by leading the redesign of the order-processing system architecture from a Java monolith into Spring Boot microservices behind Kafka topics, giving each of 6 core services its own deploy pipeline and contract tests."
+        "value": "Cut cross-team release conflicts 60% and routine-change ship time from 3 days to under a day by leading the system architecture redesign of the fulfillment platform's Java order-processing monolith into Spring Boot microservices behind Kafka topics, giving each of 6 core services its own deploy pipeline and contract tests."
       },
       {
         "section": "experience",
         "op": "replace",
         "target": "exp-0-b1",
-        "value": "Cut p95 read latency on the PostgreSQL order database 45% and its CPU usage 30% in the next peak shipping week by adding a Redis cache in front of cart and pricing reads with a 5-minute TTL and cache invalidation on writes."
+        "value": "Cut p95 read latency 45% and PostgreSQL CPU usage 30% during the next peak shipping week by adding a Redis cache in front of the order database's cart and pricing reads, with a 5-minute TTL and a cache-invalidation hook on writes."
+      },
+      {
+        "section": "experience",
+        "op": "add",
+        "target": "exp-0",
+        "value": "Cut new-service bootstrap time from 2 weeks to 3 days by building an internal Spring Boot starter library with shared auth, structured logging, and health-check endpoints and rolling it out across 8 services, which now report consistent health metrics."
       },
       {
         "section": "experience",
         "op": "replace",
         "target": "exp-1-b2",
-        "value": "Held silent schema breaks at zero for 18 months after rollout, down from 2 incidents the prior year, by setting relational data modeling standards that normalized 30 ad hoc analytics tables into a documented star schema and making change data capture (CDC) the contract between source PostgreSQL tables and 8 downstream teams."
+        "value": "Eliminated silent schema breaks for 8 downstream teams, from 2 incidents the prior year to zero in the 18 months after rollout, by setting relational data modeling standards that normalized 30 ad hoc analytics tables into a documented star schema and making change data capture (CDC) from the PostgreSQL source tables the contract for downstream consumers."
       },
       {
         "section": "experience",
         "op": "replace",
         "target": "exp-1-b3",
-        "value": "Cut untested changes reaching the data pipelines to zero and code review turnaround from 2 days to same-day by rewriting 6 internal REST APIs for finance and marketing in Python on a shared routing layer with 90% branch coverage, gated by a GitHub Actions CI/CD pipeline that ran tests and linted SQL migrations before every merge."
+        "value": "Cut untested changes reaching the data pipelines to zero and code review turnaround from 2 days to same-day by rewriting 6 internal REST APIs for finance and marketing in Python on a shared routing layer with 90% branch coverage, shipped through a GitHub Actions CI/CD pipeline that ran the test suite, linted SQL migrations, and blocked merges on failing checks."
       },
       {
         "section": "experience",
         "op": "replace",
         "target": "exp-2-b0",
-        "value": "Freed roughly a sprint of engineering time a month by working with sales and support to replace 12 recurring spreadsheet report requests with a self-serve React dashboard that let non-engineers add metrics without a ticket."
-      },
-      {
-        "section": "experience",
-        "op": "replace",
-        "target": "exp-2-b1",
-        "value": "Cut dashboard load time from 9 seconds to under 2 seconds, letting support retire its spreadsheet backup within a month, by rewriting the JavaScript data-fetching layer with incremental loading and test-driving the Python API behind it to 85% branch coverage with pytest."
-      },
-      {
-        "section": "skills",
-        "op": "add",
-        "value": "Relational Data Modeling",
-        "category": "Backend & Data"
-      },
-      {
-        "section": "skills",
-        "op": "add",
-        "value": "REST APIs",
-        "category": "Backend & Data"
-      },
-      {
-        "section": "skills",
-        "op": "add",
-        "value": "System Architecture",
-        "category": "Practices"
+        "value": "Freed roughly a sprint of engineering time a month by working with the sales and support teams to scope and build a self-serve React and JavaScript dashboard that replaced 12 recurring spreadsheet requests and let non-engineers add a metric without a ticket."
       }
     ],
     "no_coverage": false
