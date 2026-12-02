@@ -828,6 +828,12 @@ def test_tailor_skill_and_eval_prompt_forbid_keyword_stuffing():
     prompt = tailor_prompt(case)
     assert "Keyword mapping, not stuffing" in prompt
     assert "keyword-stuff" in prompt
+    named_tools_rule = "never as a Skills entry"
+    assert "- Named tools:" in TAILOR_INSTRUCTIONS
+    assert named_tools_rule in TAILOR_INSTRUCTIONS
+    assert "- Named tools:" in skill
+    assert named_tools_rule in skill
+    assert named_tools_rule in prompt
 
 
 def test_tailor_banned_lists_align_with_readability_filler_phrases():

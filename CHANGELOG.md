@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Tailor protocol: a named tool, language, framework, product or vendor may be added only
+  when the resume or wiki names it (GitHub Actions does not show Git); a descriptive term
+  may label work the evidence already shows, in a bullet or the summary, never in Skills.
+- E2: `descriptive_terms` in a case's `constraints.json` lists the JD terms a reviewer
+  accepts as honest labels for evidenced work; `introduced_keywords_in_source` lets those
+  through in prose. Skills entries get no pass, and named tools are never listed.
+- `submit_tailor` description: lists every target form (`exp-N-bM`, `exp-N-context`,
+  `proj-N`, `proj-end`, `proj-N-desc`, `proj-N-bM`), says N and M count from 0, and says an
+  experience bullet can be replaced or removed but not added.
+- `no_coverage` means the score gap lists missing keywords and none can be truthfully
+  covered; a host in that state sends no edits, not polish-only edits, and no PDF is
+  produced (tool description, both skills, E2 prompt).
 - Tailor protocol: when XYZ has no real Y, use a verifiable outcome and surface a
   `missing_metric` list for the host to ask the user — never invent numbers (#160).
 - Skills: persist chat-supplied XYZ facts via `create_story` (confirm first; metric in

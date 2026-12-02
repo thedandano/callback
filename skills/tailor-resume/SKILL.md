@@ -26,7 +26,7 @@ This is a one-job workflow. Do not scan Gmail, Google Jobs, FAANG careers, the j
    - `get_wiki_pages`: fetch relevant page IDs from `data.wiki_index`, then tailor with that evidence.
    - `submit_tailor`: tailor directly from visible resume evidence.
    - `onboard_user` or `create_story`: stop and explain what profile evidence is missing.
-5. Call `submit_tailor(session_id, edits=[...])`, or use `no_coverage=True` only when no truthful supported edits exist. If `.callback/config.json` is present and sets `applications_dir`, pass `output_dir` as the absolute path of `applications_dir/<YYYY-MM-DD>/<company-role-slug>/` so the tailored PDF lands in the project folder instead of callback's hidden data directory.
+5. Call `submit_tailor(session_id, edits=[...])`, or use `no_coverage=True` when the score gap lists missing keywords and none of them can be truthfully covered from the resume or wiki (do not send polish-only edits in that case; no PDF is produced). If `.callback/config.json` is present and sets `applications_dir`, pass `output_dir` as the absolute path of `applications_dir/<YYYY-MM-DD>/<company-role-slug>/` so the tailored PDF lands in the project folder instead of callback's hidden data directory.
 6. Return `pdf_path`, `ledger_path`, before/after scores, accepted/rejected edits, uncovered skills, and a short mismatch summary.
 
 ## Failure Contract
@@ -39,6 +39,7 @@ This is a one-job workflow. Do not scan Gmail, Google Jobs, FAANG careers, the j
 
 - Keyword mapping, not stuffing: use `key_responsibilities` (pass 2) as the employer's problems first. Map keywords to real experience that solves those problems.
 - Add a keyword only when it is supported by dated experience or clear project evidence.
+- Named tools: add a named tool, language, framework, product or vendor (Git, Kubernetes, Spark) only when the resume or wiki names it. A related name is not evidence: GitHub Actions does not show Git. If you believe the candidate has it, leave it uncovered and ask the user. A descriptive term (reliability, API design, system architecture) may label work the evidence already shows, in a bullet or the summary, never as a Skills entry.
 - Rewrite bullets only when the mechanism and impact are supported by the resume or fetched wiki stories.
 - Bullet craft uses Google XYZ: Accomplished X (result), as measured by Y, by doing Z (how). Prefer this shape when polishing quantified bullets. Never invent or change numbers — Y must come from the resume, wiki, or stories.
 - XYZ honesty guards:

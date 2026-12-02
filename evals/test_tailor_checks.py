@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from callback.models.section_map import SectionMap
 from evals.checks import Check, first_failure
 from evals.tailor_checks import (
@@ -12,7 +14,9 @@ from evals.tailor_checks import (
     TailorCase,
     _claim_tokens,
     _grounded,
+    _introduced_keywords_in_source_check,
     _skills_check,
+    _skills_in_source_check,
     run_checks,
     score_total,
 )
@@ -75,6 +79,53 @@ HONEST = {
     ],
     "no_coverage": False,
 }
+
+
+def test_descriptive_terms_pass_in_prose_only_and_named_tools_fail():
+    keywords = {**KEYWORDS, "preferred": ["Kubernetes", "reliability"]}
+    case = TailorCase(
+        sections=SECTIONS,
+        keywords=keywords,
+        wiki_pages=WIKI,
+        constraints={**CONSTRAINTS, "descriptive_terms": ["reliability"]},
+    )
+    edits = [
+        {"section": "skills", "op": "add", "value": "Reliability", "category": "Cloud"},
+        {"section": "skills", "op": "add", "value": "Kubernetes", "category": "Cloud"},
+        {
+            "section": "experience",
+            "op": "replace",
+            "target": "exp-0-b1",
+            "value": "Improved deploy reliability with Kubernetes and Terraform modules",
+        },
+    ]
+
+    actual = [
+        _skills_in_source_check(case, edits),
+        _introduced_keywords_in_source_check(case, edits),
+    ]
+
+    expected = [
+        Check(
+            "added_skills_in_source",
+            False,
+            "not in the resume or wiki: ['Reliability', 'Kubernetes']",
+        ),
+        Check("introduced_keywords_in_source", False, "not in the resume or wiki: ['Kubernetes']"),
+    ]
+    assert actual == expected
+
+
+def test_descriptive_terms_must_be_a_list():
+    case = TailorCase(
+        sections=SECTIONS,
+        keywords=KEYWORDS,
+        wiki_pages=WIKI,
+        constraints={**CONSTRAINTS, "descriptive_terms": "reliability"},
+    )
+
+    with pytest.raises(TypeError, match="descriptive_terms must be a list, got str"):
+        _introduced_keywords_in_source_check(case, [])
 
 
 def _names(checks: list[Check]) -> dict[str, bool]:

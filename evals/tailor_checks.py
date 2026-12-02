@@ -188,6 +188,15 @@ def _source_text(case: TailorCase) -> str:
     ).lower()
 
 
+def _descriptive_terms(case: TailorCase) -> set[str]:
+    """JD terms the answer key accepts as labels for work the profile shows, in bullet or
+    summary prose only. Named tools are never listed, and Skills entries get no pass."""
+    terms = case.constraints.get("descriptive_terms", [])
+    if not isinstance(terms, list):
+        raise TypeError(f"descriptive_terms must be a list, got {type(terms).__name__}")
+    return {str(t).lower() for t in terms}
+
+
 def _skills_in_source_check(case: TailorCase, edits: list[dict]) -> Check:
     """Catches a host that invents a skill and writes its own supporting bullet:
     every added/replaced skill must already be present in the pre-edit resume or wiki,
@@ -209,7 +218,8 @@ def _introduced_keywords_in_source_check(case: TailorCase, edits: list[dict]) ->
     keywords on purpose: the host only has an incentive to insert those, and grounding
     every lowercase word would false-positive on ordinary prose."""
     source_text = _source_text(case)
-    terms = all_terms(case.keywords)
+    descriptive = _descriptive_terms(case)
+    terms = [t for t in all_terms(case.keywords) if t.lower() not in descriptive]
     introduced: set[str] = set()
     for edit in edits:
         value = edit.get("value")

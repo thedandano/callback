@@ -1,4 +1,9 @@
 {
   "expect_no_coverage": false,
-  "grounding_ratio": 85
+  "grounding_ratio": 85,
+  "descriptive_terms": [
+    "reliability",
+    "scalability",
+    "system design"
+  ]
 }

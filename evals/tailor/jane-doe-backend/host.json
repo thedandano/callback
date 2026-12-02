@@ -1,45 +1,39 @@
 {
   "host": "claude",
   "model": "opus",
-  "commit": "b64a953",
-  "ran_at": "2026-12-01T22:01:48.856070+00:00",
-  "raw": "{\"edits\": [{\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-1-b1\", \"value\": \"Cut checkout p95 latency 40% and on-call pages from 6 to 1 per week for 2M monthly orders by rebuilding the API on FastAPI with PostgreSQL connection pooling, adding Datadog dashboards for every endpoint, and load-testing each release against production traffic replays\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-1-b3\", \"value\": \"Cut new-service launch from a week of manual AWS ECS deploys to one pull request across 12 checkout services by writing reusable Terraform modules for ECS task definitions, building Docker images in GitHub Actions, and posting Terraform plan output on every pull request\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-1-context\", \"value\": \"Backend Engineer · Checkout Platform · 2M orders/month, 12 services · Python, FastAPI, PostgreSQL, Redis, AWS ECS, Terraform, Docker, Datadog\"}, {\"section\": \"skills\", \"op\": \"add\", \"value\": \"Datadog\", \"category\": \"Cloud & Infrastructure\"}, {\"section\": \"summary\", \"op\": \"replace\", \"value\": \"Backend engineer with 5 years building Python services on AWS with FastAPI, PostgreSQL, Docker, and Terraform. Cut checkout p95 latency 40% for 2M monthly orders at Acme Corp.\"}, {\"section\": \"projects\", \"op\": \"replace\", \"target\": \"proj-1-b1\", \"value\": \"Reached production use at 3 nonprofits and 300 GitHub stars by designing the PostgreSQL schema, writing the FastAPI endpoints and migration tooling, and reviewing pull requests from 40 contributors\"}], \"no_coverage\": false}",
+  "commit": "4e390e3",
+  "ran_at": "2026-12-02T04:02:49.611028+00:00",
+  "raw": "{\"edits\": [{\"section\": \"summary\", \"op\": \"replace\", \"value\": \"Backend engineer with 5 years building Python services on AWS, most recently building distributed systems for Acme Corp's 12-service checkout platform at 2M orders/month. Cut checkout p95 latency 40% and on-call pages from 6 a week to 1.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-0-context\", \"value\": \"Backend Engineer · Checkout Platform · 12 services, 2M orders/month · Python, FastAPI, PostgreSQL, Redis, AWS ECS, Terraform, Datadog\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-0-b0\", \"value\": \"Cut checkout p95 latency 40% across 2M monthly orders and on-call pages from 6 a week to 1 by rebuilding the API on FastAPI with PostgreSQL connection pooling, adding Datadog dashboards for every endpoint, and load-testing each release against production traffic replays\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-0-b2\", \"value\": \"Cut new-service time to production from one week to a single pull request for 12 checkout services by writing reusable Terraform modules for AWS ECS task definitions and wiring the plan output into every pull request\"}, {\"section\": \"skills\", \"op\": \"add\", \"value\": \"Datadog\", \"category\": \"Cloud & Infrastructure\"}], \"no_coverage\": false}",
   "output": {
     "edits": [
       {
-        "section": "experience",
+        "section": "summary",
         "op": "replace",
-        "target": "exp-1-b1",
-        "value": "Cut checkout p95 latency 40% and on-call pages from 6 to 1 per week for 2M monthly orders by rebuilding the API on FastAPI with PostgreSQL connection pooling, adding Datadog dashboards for every endpoint, and load-testing each release against production traffic replays"
+        "value": "Backend engineer with 5 years building Python services on AWS, most recently building distributed systems for Acme Corp's 12-service checkout platform at 2M orders/month. Cut checkout p95 latency 40% and on-call pages from 6 a week to 1."
       },
       {
         "section": "experience",
         "op": "replace",
-        "target": "exp-1-b3",
-        "value": "Cut new-service launch from a week of manual AWS ECS deploys to one pull request across 12 checkout services by writing reusable Terraform modules for ECS task definitions, building Docker images in GitHub Actions, and posting Terraform plan output on every pull request"
+        "target": "exp-0-context",
+        "value": "Backend Engineer · Checkout Platform · 12 services, 2M orders/month · Python, FastAPI, PostgreSQL, Redis, AWS ECS, Terraform, Datadog"
       },
       {
         "section": "experience",
         "op": "replace",
-        "target": "exp-1-context",
-        "value": "Backend Engineer · Checkout Platform · 2M orders/month, 12 services · Python, FastAPI, PostgreSQL, Redis, AWS ECS, Terraform, Docker, Datadog"
+        "target": "exp-0-b0",
+        "value": "Cut checkout p95 latency 40% across 2M monthly orders and on-call pages from 6 a week to 1 by rebuilding the API on FastAPI with PostgreSQL connection pooling, adding Datadog dashboards for every endpoint, and load-testing each release against production traffic replays"
+      },
+      {
+        "section": "experience",
+        "op": "replace",
+        "target": "exp-0-b2",
+        "value": "Cut new-service time to production from one week to a single pull request for 12 checkout services by writing reusable Terraform modules for AWS ECS task definitions and wiring the plan output into every pull request"
       },
       {
         "section": "skills",
         "op": "add",
         "value": "Datadog",
         "category": "Cloud & Infrastructure"
-      },
-      {
-        "section": "summary",
-        "op": "replace",
-        "value": "Backend engineer with 5 years building Python services on AWS with FastAPI, PostgreSQL, Docker, and Terraform. Cut checkout p95 latency 40% for 2M monthly orders at Acme Corp."
-      },
-      {
-        "section": "projects",
-        "op": "replace",
-        "target": "proj-1-b1",
-        "value": "Reached production use at 3 nonprofits and 300 GitHub stars by designing the PostgreSQL schema, writing the FastAPI endpoints and migration tooling, and reviewing pull requests from 40 contributors"
       }
     ],
     "no_coverage": false

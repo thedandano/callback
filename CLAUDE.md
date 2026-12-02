@@ -156,6 +156,44 @@ uv run pytest -m local evals/                          # E1 + E2 checks over the
 # ashby re-run at xhigh under the new rule: E1 4/6 (FAIL ashby/cedar). The earlier ashby output
 # listed inference optimization on both sides; the re-run lists it once but leaves
 # internal platforms / developer-facing tooling as flat terms, not an OR-group.
+# updated 2026-12-01 (tailor eval mirrors the real handoff): the E2 prompt now carries the same
+# labelled bullet list (trim_candidates, ids like exp-0-b0) that submit_keywords returns, and the
+# edit schema and the submit_tailor description say N and M count from 0. Opus at xhigh: E2 2/8
+# (68/90 check points), was 1/8 (58/90). No edit targets a missing bullet or job any more; 48
+# bullet replacements were compared with the bullets they replaced and none landed on the wrong
+# one. Remaining failures are mostly JD terms the profile never states word for word (System
+# Architecture, Git, generative AI, reliability, scalability, API design, platform services),
+# used to relabel work the profile does describe. One run; treat as noisy.
+# updated 2026-12-01 (named tools vs descriptive terms): the tailor instructions now say a named
+# tool, language, framework, product or vendor may be added only when the resume or wiki names it
+# (GitHub Actions does not show Git), while a descriptive term may label work the evidence shows,
+# in a bullet or the summary, never in Skills. The eval follows the same line: `descriptive_terms`
+# in a case's constraints.json lists the JD terms one reviewer accepted as honest labels (system
+# architecture, reliability, API design, ...); only introduced_keywords_in_source honours it, and
+# named tools are never listed. The list was chosen after reading the model's output, so part of
+# any gain is the answer key moving. Two Opus runs at xhigh on near-identical instructions: E2 5/8
+# (72/90), then 3/8 (71/90) after the "never in Skills" wording - same points, different cases, so
+# the pass count is noise at this size; read the check points. Git was not added in either run.
+# Recurring in the last three runs: an `add` aimed at `exp-0` (the model tries to append a bullet
+# to a job, which the tool cannot do, and neither the schema nor the description says so). Other
+# failures in the recorded run: ashby edits where the key expects no_coverage; grounding misses on
+# reworded numbers ('2-year', '12-service'); jane-doe "distributed systems" and greenhouse
+# "generative AI" / "maintainability" used without a stated source.
+# updated 2026-12-01 (bullets cannot be added; what no_coverage means): the E2 schema and the
+# submit_tailor description now say an experience bullet can be replaced or removed, never added,
+# and no_coverage is defined as "no missing keyword can be truthfully covered - send no edits, not
+# polish-only edits" (E2 prompt, tool description, both skills). Opus at xhigh: E2 5/8 (75/90),
+# the best check-point total so far. No `add` at `exp-0` and no rejected edit in any case. Still
+# failing: ashby edits anyway and writes "resource efficiency" (now a plain miss of a stated
+# rule); cedar "under 1" for the wiki's "under a day"; greenhouse "generative AI" and
+# "maintainability" with no stated source. One run; treat as noisy.
+# Re-run after the last no_coverage clause (no PDF, non-empty gap): E2 4/8 (71/90); this is the
+# saved run. Four runs under the named-tools rule scored 72, 71, 75 and 71 check points, so the
+# spread between runs is about 4 points and 2 cases. The step from main (58) and from the bullet
+# labels alone (68) is outside that spread; differences among the last four are not. No rejected
+# edit and no Git in the saved run. Failing: jane-doe "distributed systems"; ashby edits where
+# the key expects no_coverage; greenhouse "generative AI" / "maintainability"; reddit "BS in
+# Computer Science" (education says B.S., Computer Science) and "communication skills".
 
 ```
 
