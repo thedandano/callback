@@ -179,6 +179,14 @@ uv run pytest -m local evals/                          # E1 + E2 checks over the
 # failures in the recorded run: ashby edits where the key expects no_coverage; grounding misses on
 # reworded numbers ('2-year', '12-service'); jane-doe "distributed systems" and greenhouse
 # "generative AI" / "maintainability" used without a stated source.
+# updated 2026-12-01 (bullets cannot be added; what no_coverage means): the E2 schema and the
+# submit_tailor description now say an experience bullet can be replaced or removed, never added,
+# and no_coverage is defined as "no missing keyword can be truthfully covered - send no edits, not
+# polish-only edits" (E2 prompt, tool description, both skills). Opus at xhigh: E2 5/8 (75/90),
+# the best check-point total so far. No `add` at `exp-0` and no rejected edit in any case. Still
+# failing: ashby edits anyway and writes "resource efficiency" (now a plain miss of a stated
+# rule); cedar "under 1" for the wiki's "under a day"; greenhouse "generative AI" and
+# "maintainability" with no stated source. One run; treat as noisy.
 
 ```
 
