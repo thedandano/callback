@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Tailor protocol: a named tool, language, framework, product or vendor may be added only
+  when the resume or wiki names it (GitHub Actions does not show Git); a descriptive term
+  may label work the evidence already shows.
+- E2: `descriptive_terms` in a case's `constraints.json` lists the JD terms a reviewer
+  accepts as honest labels for evidenced work; the two in-source checks let those through.
+  Named tools are never listed.
 - Tailor protocol: when XYZ has no real Y, use a verifiable outcome and surface a
   `missing_metric` list for the host to ask the user — never invent numbers (#160).
 - Skills: persist chat-supplied XYZ facts via `create_story` (confirm first; metric in

@@ -164,6 +164,16 @@ uv run pytest -m local evals/                          # E1 + E2 checks over the
 # one. Remaining failures are mostly JD terms the profile never states word for word (System
 # Architecture, Git, generative AI, reliability, scalability, API design, platform services),
 # used to relabel work the profile does describe. One run; treat as noisy.
+# updated 2026-12-01 (named tools vs descriptive terms): the tailor instructions now say a named
+# tool, language, framework, product or vendor may be added only when the resume or wiki names it
+# (GitHub Actions does not show Git), while a descriptive term may label work the evidence shows.
+# The eval follows the same line: `descriptive_terms` in a case's constraints.json lists the JD
+# terms one reviewer accepted as honest labels (system architecture, reliability, API design, ...);
+# named tools are never listed. The previous run re-graded under the new key: 4/8. Fresh Opus run
+# at xhigh under the new rule: E2 5/8 (72/90). Git is no longer added. Still failing: ashby edits
+# where the key expects no_coverage (and one edit aimed past the last bullet), greenhouse "under 1
+# day" read as an ungrounded number, qualcomm adds "Unit Testing" (profile says pytest and
+# test-driven development). One run; treat as noisy.
 
 ```
 

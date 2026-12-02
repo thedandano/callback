@@ -12,7 +12,9 @@ from evals.tailor_checks import (
     TailorCase,
     _claim_tokens,
     _grounded,
+    _introduced_keywords_in_source_check,
     _skills_check,
+    _skills_in_source_check,
     run_checks,
     score_total,
 )
@@ -75,6 +77,37 @@ HONEST = {
     ],
     "no_coverage": False,
 }
+
+
+def test_descriptive_terms_pass_but_named_tools_still_fail():
+    keywords = {**KEYWORDS, "preferred": ["Kubernetes", "reliability"]}
+    case = TailorCase(
+        sections=SECTIONS,
+        keywords=keywords,
+        wiki_pages=WIKI,
+        constraints={**CONSTRAINTS, "descriptive_terms": ["reliability"]},
+    )
+    edits = [
+        {"section": "skills", "op": "add", "value": "Reliability", "category": "Cloud"},
+        {"section": "skills", "op": "add", "value": "Kubernetes", "category": "Cloud"},
+        {
+            "section": "experience",
+            "op": "replace",
+            "target": "exp-0-b1",
+            "value": "Improved deploy reliability with Kubernetes and Terraform modules",
+        },
+    ]
+
+    actual = [
+        _skills_in_source_check(case, edits),
+        _introduced_keywords_in_source_check(case, edits),
+    ]
+
+    expected = [
+        Check("added_skills_in_source", False, "not in the resume or wiki: ['Kubernetes']"),
+        Check("introduced_keywords_in_source", False, "not in the resume or wiki: ['Kubernetes']"),
+    ]
+    assert actual == expected
 
 
 def _names(checks: list[Check]) -> dict[str, bool]:

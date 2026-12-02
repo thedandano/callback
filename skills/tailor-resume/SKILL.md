@@ -39,6 +39,7 @@ This is a one-job workflow. Do not scan Gmail, Google Jobs, FAANG careers, the j
 
 - Keyword mapping, not stuffing: use `key_responsibilities` (pass 2) as the employer's problems first. Map keywords to real experience that solves those problems.
 - Add a keyword only when it is supported by dated experience or clear project evidence.
+- Named tools: add a named tool, language, framework, product or vendor (Git, Kubernetes, Spark) only when the resume or wiki names it. A related name is not evidence: GitHub Actions does not show Git. If you believe the candidate has it, leave it uncovered and ask the user. A descriptive term (reliability, API design, system architecture) may label work the evidence already shows.
 - Rewrite bullets only when the mechanism and impact are supported by the resume or fetched wiki stories.
 - Bullet craft uses Google XYZ: Accomplished X (result), as measured by Y, by doing Z (how). Prefer this shape when polishing quantified bullets. Never invent or change numbers — Y must come from the resume, wiki, or stories.
 - XYZ honesty guards:

@@ -1,15 +1,15 @@
 {
   "host": "claude",
   "model": "opus",
-  "commit": "9fc0800",
-  "ran_at": "2026-12-02T01:44:35.848546+00:00",
-  "raw": "{\"edits\": [{\"section\": \"summary\", \"op\": \"replace\", \"value\": \"Backend engineer with 5 years building Python, FastAPI, and PostgreSQL services on AWS with Terraform and Docker. At Acme Corp, cut checkout p95 latency 40% for 2M monthly orders and reduced on-call pages from 6 a week to 1.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-0-context\", \"value\": \"Backend Engineer · Checkout Platform · 2M orders/month, 12 services · Python, FastAPI, PostgreSQL, Redis, AWS ECS, Terraform, Datadog\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-0-b0\", \"value\": \"Cut checkout p95 latency 40% for 2M monthly orders and on-call pages from 6 a week to 1 by rebuilding the API on FastAPI with PostgreSQL connection pooling, adding Datadog dashboards for every endpoint, and load-testing each release against production traffic replays\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-0-b1\", \"value\": \"Dropped database load 30% during peak sales by adding Redis caching for cart reads\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-0-b2\", \"value\": \"Cut new-service lead time from a week to one pull request across 12 checkout services by writing reusable Terraform modules for AWS ECS task definitions, building Docker images in GitHub Actions, and posting Terraform plan output to every pull request\"}, {\"section\": \"skills\", \"op\": \"add\", \"value\": \"Datadog\", \"category\": \"Cloud & Infrastructure\"}, {\"section\": \"projects\", \"op\": \"replace\", \"target\": \"proj-0-b0\", \"value\": \"Shipped a self-hosted bookkeeping API used by 3 nonprofits in production and starred by 300 GitHub users by designing the PostgreSQL schema, writing the FastAPI endpoints and migration tooling, and reviewing pull requests from 40 contributors\"}], \"no_coverage\": false}",
+  "commit": "2a6ba71",
+  "ran_at": "2026-12-02T02:08:25.124707+00:00",
+  "raw": "{\"edits\": [{\"section\": \"summary\", \"op\": \"replace\", \"value\": \"Backend engineer with 5 years building Python, FastAPI, and PostgreSQL services on AWS. At Acme Corp, cut checkout p95 latency 40% for 2M monthly orders and reduced on-call pages from 6 a week to 1. Automated AWS ECS deployments with Terraform and Docker so a new service ships in one pull request.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-0-context\", \"value\": \"Backend Engineer · Checkout Platform · 2M orders/month, 12 services · Python, FastAPI, PostgreSQL, Redis, AWS ECS, Terraform, Datadog\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-0-b0\", \"value\": \"Cut checkout p95 latency 40% for 2M monthly orders and on-call pages from 6 a week to 1 by rebuilding the API on FastAPI with PostgreSQL connection pooling, adding Datadog dashboards for every endpoint, and load-testing each release against production traffic replays\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-0-b2\", \"value\": \"Cut new-service lead time from one week to one pull request for 12 checkout services by writing reusable Terraform modules for AWS ECS task definitions, building Docker images in GitHub Actions, and wiring Terraform plan output into every pull request\"}, {\"section\": \"skills\", \"op\": \"add\", \"value\": \"Datadog\", \"category\": \"Practices\"}, {\"section\": \"projects\", \"op\": \"replace\", \"target\": \"proj-0-b0\", \"value\": \"Brought Open Ledger into production use at 3 nonprofits and to 300 GitHub stargazers by designing the PostgreSQL schema, writing the FastAPI endpoints and migration tooling, and reviewing pull requests from 40 contributors\"}], \"no_coverage\": false}",
   "output": {
     "edits": [
       {
         "section": "summary",
         "op": "replace",
-        "value": "Backend engineer with 5 years building Python, FastAPI, and PostgreSQL services on AWS with Terraform and Docker. At Acme Corp, cut checkout p95 latency 40% for 2M monthly orders and reduced on-call pages from 6 a week to 1."
+        "value": "Backend engineer with 5 years building Python, FastAPI, and PostgreSQL services on AWS. At Acme Corp, cut checkout p95 latency 40% for 2M monthly orders and reduced on-call pages from 6 a week to 1. Automated AWS ECS deployments with Terraform and Docker so a new service ships in one pull request."
       },
       {
         "section": "experience",
@@ -26,26 +26,20 @@
       {
         "section": "experience",
         "op": "replace",
-        "target": "exp-0-b1",
-        "value": "Dropped database load 30% during peak sales by adding Redis caching for cart reads"
-      },
-      {
-        "section": "experience",
-        "op": "replace",
         "target": "exp-0-b2",
-        "value": "Cut new-service lead time from a week to one pull request across 12 checkout services by writing reusable Terraform modules for AWS ECS task definitions, building Docker images in GitHub Actions, and posting Terraform plan output to every pull request"
+        "value": "Cut new-service lead time from one week to one pull request for 12 checkout services by writing reusable Terraform modules for AWS ECS task definitions, building Docker images in GitHub Actions, and wiring Terraform plan output into every pull request"
       },
       {
         "section": "skills",
         "op": "add",
         "value": "Datadog",
-        "category": "Cloud & Infrastructure"
+        "category": "Practices"
       },
       {
         "section": "projects",
         "op": "replace",
         "target": "proj-0-b0",
-        "value": "Shipped a self-hosted bookkeeping API used by 3 nonprofits in production and starred by 300 GitHub users by designing the PostgreSQL schema, writing the FastAPI endpoints and migration tooling, and reviewing pull requests from 40 contributors"
+        "value": "Brought Open Ledger into production use at 3 nonprofits and to 300 GitHub stargazers by designing the PostgreSQL schema, writing the FastAPI endpoints and migration tooling, and reviewing pull requests from 40 contributors"
       }
     ],
     "no_coverage": false
