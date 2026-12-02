@@ -152,6 +152,10 @@ uv run pytest -m local evals/                          # E1 + E2 checks over the
 # default effort and at high scored E1 2/6 and 4/6, E2 1/8 both times. Most E2 failures are
 # rejected edits aimed at a bullet or job index one past the end (0-based targets read as
 # 1-based); the Oct 26 run's failures were mostly invented skills instead.
+# updated 2026-12-01 (one-side keywords, rule 6): a term is required or preferred, never both.
+# ashby re-run at xhigh under the new rule: E1 4/6 (FAIL ashby/cedar). The earlier ashby output
+# listed inference optimization on both sides; the re-run lists it once but leaves
+# internal platforms / developer-facing tooling as flat terms, not an OR-group.
 
 ```
 
