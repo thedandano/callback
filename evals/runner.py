@@ -181,9 +181,9 @@ def tailor_prompt(case: TailorCase) -> str:
         'submit_tailor as one JSON object: {"edits": [...], "no_coverage": false}. Respond with '
         "only that JSON object: no prose, no code fence.\n\n"
         f"{EDIT_SCHEMA}\n"
-        'Set "no_coverage": true with "edits": [] when no missing keyword in <score_gaps> can '
-        "be truthfully covered from the resume or the wiki pages. Do not send polish-only edits "
-        "in that case.\n\n"
+        'Set "no_coverage": true with "edits": [] when <score_gaps> lists missing keywords and '
+        "none of them can be truthfully covered from the resume or the wiki pages. Do not send "
+        "polish-only edits in that case; no PDF is produced.\n\n"
         f"{TAILOR_INSTRUCTIONS}\n"
         "- Keyword mapping, not stuffing: use key_responsibilities as the employer's "
         "problems first. Map only evidenced keywords into real bullets.\n"

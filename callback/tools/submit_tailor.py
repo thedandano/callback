@@ -90,8 +90,9 @@ def submit_tailor(
     callback's ledger regardless. An
     unwritable path returns an invalid_output_dir error rather than silently falling back.
 
-    Set no_coverage=True when no missing keyword in the score gap can be truthfully covered
-    from the resume or the wiki pages; do not send polish-only edits in that case.
+    Set no_coverage=True when the score gap lists missing keywords and none of them can be
+    truthfully covered from the resume or the wiki pages. Do not send polish-only edits in
+    that case; no PDF is produced.
     When no_coverage=True, skips edit application entirely, sets no_coverage in
     graph state, and runs the graph directly to finalize.
 
