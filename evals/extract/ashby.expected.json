@@ -17,8 +17,7 @@
     "regression detection",
     "hybrid infrastructure",
     "on-premise GPU clusters",
-    "workload orchestration",
-    "inference optimization"
+    "workload orchestration"
   ],
   "required_any": [
     [

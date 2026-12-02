@@ -46,20 +46,23 @@ def _clean_groups(groups: object, field_name: str) -> list[list[str]]:
     return cleaned_groups
 
 
-def _reject_duplicate_units(flat_field: str, group_field: str, cleaned: dict) -> None:
-    """One priority must not list a term twice: each listing would count in the score."""
-    places = [(flat_field, term) for term in cleaned[flat_field]]
-    for index, group in enumerate(cleaned[group_field]):
-        places += [(f"{group_field}[{index}]", term) for term in group]
+def _reject_duplicate_units(cleaned: dict) -> None:
+    """A term is listed once, on one side: required or preferred, never both."""
+    places = [(field, term) for field in ("required", "preferred") for term in cleaned[field]]
+    for group_field in ("required_any", "preferred_any"):
+        for index, group in enumerate(cleaned[group_field]):
+            places += [(f"{group_field}[{index}]", term) for term in group]
     seen: dict[str, str] = {}
     for field_name, term in places:
         # Scorer's match key (dashes, "/" spacing, quotes); plurals are not folded.
         key = normalize_for_match(term).casefold()
         if key in seen:
+            cross_side = seen[key][:3] != field_name[:3]  # "req" vs "pre"
+            fix = "as required if the posting names it under both" if cross_side else "per side"
             raise JDDataError(
                 "invalid_jd",
                 f"duplicate scoring unit {term!r}: listed in {seen[key]} and {field_name}; "
-                "list each term once per priority (required or preferred) and resubmit",
+                f"list each term once, {fix}, and resubmit",
             )
         seen[key] = field_name
 
@@ -98,8 +101,7 @@ class JDData(BaseModel):
         cleaned["preferred"] = clean_strings(cleaned.get("preferred", []), "preferred")
         cleaned["required_any"] = _clean_groups(cleaned.get("required_any", []), "required_any")
         cleaned["preferred_any"] = _clean_groups(cleaned.get("preferred_any", []), "preferred_any")
-        _reject_duplicate_units("required", "required_any", cleaned)
-        _reject_duplicate_units("preferred", "preferred_any", cleaned)
+        _reject_duplicate_units(cleaned)
         if not any(
             (
                 cleaned["required"],

@@ -195,8 +195,8 @@ def _priority_sides(data: dict) -> dict[str, set[str]]:
 
 
 def _priority_check(host: dict, expected: dict) -> Check:
-    """A term on a side the answer key does not give it is a swap (or a double-listing that
-    scores it 0.7 + 0.3); the union-based recall checks cannot see it."""
+    """A term on a side the answer key does not give it is a swap; the union-based recall
+    checks cannot see it."""
     expected_sides = _priority_sides(expected)
     swapped = sorted(
         term
