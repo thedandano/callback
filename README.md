@@ -192,6 +192,8 @@ If you turn on remote storage (below), callback also talks to the Postgres datab
 
 The part worth understanding: callback hands your resume sections to your MCP client so that client's model can write the tailored bullets. If you're using a cloud assistant, your resume content goes to that provider under their terms, the same as if you'd pasted it into the chat window. That's how the tool works, and you should know it before you point it at your resume.
 
+Each tailoring run is saved in your application history with the posting text, your original and tailored resume text, and the scores, so a past score can be checked later. That history stays in your own storage. Only score totals come back out through `find_job` and `export_ledger`.
+
 By default your profile, applications, and history live in `~/.local/share/callback/`. To use the same data from more than one machine, see [Storage and several machines](#storage-and-several-machines).
 
 ---
@@ -491,7 +493,8 @@ it, the runner reads the saved model name from the harness's user settings, then
 passes that name to the isolated CLI. It respects `CLAUDE_CONFIG_DIR`,
 `CODEX_HOME`, and `HERMES_HOME`; Claude's `ANTHROPIC_MODEL` and Hermes's
 `HERMES_INFERENCE_MODEL` environment overrides also apply. With no saved choice,
-the runner leaves model selection to the CLI. It does not copy other user
+the runner leaves model selection to the CLI. Claude always runs at `--effort xhigh`,
+the level the recorded baseline used. The runner does not copy other user
 settings, Codex profile overrides, or custom provider definitions. Hermes follows
 its active profile, including an explicit profile directory in `HERMES_HOME`.
 
