@@ -75,7 +75,8 @@ def submit_tailor(
       section: str (summary | skills | experience | projects)
       op: str (add | replace | remove)
       target: str (required for experience/projects; use proj-N to replace a whole project,
-        proj-end to append one project, exp-N-bM/proj-N-bM to remove bullets)
+        proj-end to append one project, exp-N-bM/proj-N-bM to remove bullets; N and M count
+        from 0, as in the target ids in submit_keywords' data.trim_candidates)
       value: str | dict (required for add/replace; project add/replacement uses a ProjectEntry dict)
       category: str (optional, for categorized skills)
 

@@ -1,51 +1,51 @@
 {
   "host": "claude",
   "model": "opus",
-  "commit": "b64a953",
-  "ran_at": "2026-12-01T22:12:06.045495+00:00",
-  "raw": "{\"edits\": [{\"section\": \"summary\", \"op\": \"replace\", \"value\": \"Backend and data engineer with six years building Java and Python services, REST APIs, and data pipelines backed by well-tested code and code review. At Northbeam Logistics, led the split of a Java order-processing monolith into Spring Boot and Kafka microservices that cut cross-team release conflicts 60%; at Anchor Data Systems, rebuilt a PostgreSQL warehouse load around change data capture, cutting the load window from 6 hours to 45 minutes. Built DocQuery, a Python retrieval-augmented question-answering service on an LLM API that cut onboarding-question turnaround for 15 new hires from about 2 days to the same day.\"}, {\"section\": \"skills\", \"op\": \"add\", \"value\": \"Git\", \"category\": \"Cloud & Infrastructure\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-1-b1\", \"value\": \"Cut cross-team release conflicts 60% and routine-change lead time from 3 days to under a day by leading the split of the Java 8 order-processing monolith into 6 Spring Boot microservices behind Kafka topics, each with its own deploy pipeline and contract tests instead of a single pipeline gated by a full regression pass.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-2-b3\", \"value\": \"Held silent schema breaks to zero in the 18 months after rollout, down from 2 incidents the year before, by normalizing 30 ad hoc analytics tables into a documented star schema behind a change data capture contract with 8 downstream teams, reviewed in weekly code review sessions.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-2-b4\", \"value\": \"Cut the team's code review turnaround from 2 days to same-day and untested changes reaching the data pipelines to zero by rewriting 6 internal finance and marketing REST APIs in Python at 90% branch coverage and gating every Git merge on a GitHub Actions CI/CD pipeline that ran the test suite and linted SQL migrations.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-3-b1\", \"value\": \"Freed roughly a sprint of engineering time a month by scoping a self-serve React and JavaScript dashboard with the sales and support teams that replaced 12 recurring spreadsheet report requests and let non-engineers add metrics without a ticket.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-3-b2\", \"value\": \"Cut self-serve dashboard load time from 9 seconds to under 2 seconds, so support retired its spreadsheet backup within a month, by rewriting the JavaScript data-fetching layer with incremental loading and applying test-driven development to the Python API behind it, reaching 85% branch coverage with pytest.\"}], \"no_coverage\": false}",
+  "commit": "9fc0800",
+  "ran_at": "2026-12-02T01:52:59.125363+00:00",
+  "raw": "{\"edits\": [{\"section\": \"summary\", \"op\": \"replace\", \"value\": \"Backend and data engineer with six years building Java and Python services, REST APIs, and data pipelines, backed by automated tests, code review, and CI/CD. At Northbeam Logistics, led the Java and Spring Boot microservices migration of a 40-service fulfillment platform; at Anchor Data Systems, rebuilt a nightly warehouse load in Python and SQL, cutting the load window from 6 hours to 45 minutes. Built DocQuery, a personal Python service that answers engineering questions over internal docs through an LLM API with retrieval-augmented search.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-0-b0\", \"value\": \"Cut cross-team release conflicts 60% and routine-change shipping time from 3 days to under 1 by leading the split of the Java 8 order-processing monolith into 6 Java and Spring Boot microservices behind Kafka topics, each with its own deploy pipeline and contract tests.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-1-b2\", \"value\": \"Held silent schema breaks to zero for 18 months after rollout, down from 2 incidents the prior year, by normalizing 30 ad hoc analytics tables into a documented star schema and making change data capture the contract with 8 downstream teams, reviewed in weekly code review sessions.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-1-b3\", \"value\": \"Cut team code review turnaround from 2 days to same-day and stopped untested changes from reaching the data pipelines by building a GitHub Actions CI/CD pipeline that ran the test suite, linted SQL migrations, and blocked Git merges on failing checks for 6 internal Python REST APIs held at 90% branch coverage.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-2-b1\", \"value\": \"Cut self-serve dashboard load time from 9 seconds to under 2 seconds, so support retired its spreadsheet backup within a month, by rewriting the JavaScript data-fetching layer with incremental loading and covering 85% of branches in the Python API behind it with pytest, following test-driven development.\"}, {\"section\": \"projects\", \"op\": \"replace\", \"target\": \"proj-0-b0\", \"value\": \"Cut onboarding-question turnaround for 15 new hires from about 2 days to the same day by building a Python retrieval-augmented service that embeds 500 internal wiki pages in a Postgres vector extension and answers plain-language engineering questions through an LLM API.\"}, {\"section\": \"skills\", \"op\": \"add\", \"value\": \"Git\", \"category\": \"Cloud & Infrastructure\"}], \"no_coverage\": false}",
   "output": {
     "edits": [
       {
         "section": "summary",
         "op": "replace",
-        "value": "Backend and data engineer with six years building Java and Python services, REST APIs, and data pipelines backed by well-tested code and code review. At Northbeam Logistics, led the split of a Java order-processing monolith into Spring Boot and Kafka microservices that cut cross-team release conflicts 60%; at Anchor Data Systems, rebuilt a PostgreSQL warehouse load around change data capture, cutting the load window from 6 hours to 45 minutes. Built DocQuery, a Python retrieval-augmented question-answering service on an LLM API that cut onboarding-question turnaround for 15 new hires from about 2 days to the same day."
+        "value": "Backend and data engineer with six years building Java and Python services, REST APIs, and data pipelines, backed by automated tests, code review, and CI/CD. At Northbeam Logistics, led the Java and Spring Boot microservices migration of a 40-service fulfillment platform; at Anchor Data Systems, rebuilt a nightly warehouse load in Python and SQL, cutting the load window from 6 hours to 45 minutes. Built DocQuery, a personal Python service that answers engineering questions over internal docs through an LLM API with retrieval-augmented search."
+      },
+      {
+        "section": "experience",
+        "op": "replace",
+        "target": "exp-0-b0",
+        "value": "Cut cross-team release conflicts 60% and routine-change shipping time from 3 days to under 1 by leading the split of the Java 8 order-processing monolith into 6 Java and Spring Boot microservices behind Kafka topics, each with its own deploy pipeline and contract tests."
+      },
+      {
+        "section": "experience",
+        "op": "replace",
+        "target": "exp-1-b2",
+        "value": "Held silent schema breaks to zero for 18 months after rollout, down from 2 incidents the prior year, by normalizing 30 ad hoc analytics tables into a documented star schema and making change data capture the contract with 8 downstream teams, reviewed in weekly code review sessions."
+      },
+      {
+        "section": "experience",
+        "op": "replace",
+        "target": "exp-1-b3",
+        "value": "Cut team code review turnaround from 2 days to same-day and stopped untested changes from reaching the data pipelines by building a GitHub Actions CI/CD pipeline that ran the test suite, linted SQL migrations, and blocked Git merges on failing checks for 6 internal Python REST APIs held at 90% branch coverage."
+      },
+      {
+        "section": "experience",
+        "op": "replace",
+        "target": "exp-2-b1",
+        "value": "Cut self-serve dashboard load time from 9 seconds to under 2 seconds, so support retired its spreadsheet backup within a month, by rewriting the JavaScript data-fetching layer with incremental loading and covering 85% of branches in the Python API behind it with pytest, following test-driven development."
+      },
+      {
+        "section": "projects",
+        "op": "replace",
+        "target": "proj-0-b0",
+        "value": "Cut onboarding-question turnaround for 15 new hires from about 2 days to the same day by building a Python retrieval-augmented service that embeds 500 internal wiki pages in a Postgres vector extension and answers plain-language engineering questions through an LLM API."
       },
       {
         "section": "skills",
         "op": "add",
         "value": "Git",
         "category": "Cloud & Infrastructure"
-      },
-      {
-        "section": "experience",
-        "op": "replace",
-        "target": "exp-1-b1",
-        "value": "Cut cross-team release conflicts 60% and routine-change lead time from 3 days to under a day by leading the split of the Java 8 order-processing monolith into 6 Spring Boot microservices behind Kafka topics, each with its own deploy pipeline and contract tests instead of a single pipeline gated by a full regression pass."
-      },
-      {
-        "section": "experience",
-        "op": "replace",
-        "target": "exp-2-b3",
-        "value": "Held silent schema breaks to zero in the 18 months after rollout, down from 2 incidents the year before, by normalizing 30 ad hoc analytics tables into a documented star schema behind a change data capture contract with 8 downstream teams, reviewed in weekly code review sessions."
-      },
-      {
-        "section": "experience",
-        "op": "replace",
-        "target": "exp-2-b4",
-        "value": "Cut the team's code review turnaround from 2 days to same-day and untested changes reaching the data pipelines to zero by rewriting 6 internal finance and marketing REST APIs in Python at 90% branch coverage and gating every Git merge on a GitHub Actions CI/CD pipeline that ran the test suite and linted SQL migrations."
-      },
-      {
-        "section": "experience",
-        "op": "replace",
-        "target": "exp-3-b1",
-        "value": "Freed roughly a sprint of engineering time a month by scoping a self-serve React and JavaScript dashboard with the sales and support teams that replaced 12 recurring spreadsheet report requests and let non-engineers add metrics without a ticket."
-      },
-      {
-        "section": "experience",
-        "op": "replace",
-        "target": "exp-3-b2",
-        "value": "Cut self-serve dashboard load time from 9 seconds to under 2 seconds, so support retired its spreadsheet backup within a month, by rewriting the JavaScript data-fetching layer with incremental loading and applying test-driven development to the Python API behind it, reaching 85% branch coverage with pytest."
       }
     ],
     "no_coverage": false

@@ -1,81 +1,99 @@
 {
   "host": "claude",
   "model": "opus",
-  "commit": "b64a953",
-  "ran_at": "2026-12-01T22:04:07.176247+00:00",
-  "raw": "{\"edits\": [{\"section\": \"summary\", \"op\": \"replace\", \"value\": \"Backend and data engineer with six years building Java, Spring Boot, and Python services and data pipelines on Kafka, PostgreSQL, Redis, Docker, and AWS. At Northbeam Logistics, split an order-processing monolith into Spring Boot microservices (cross-team release conflicts down 60%) and moved shipping notifications from database polling to Kafka events (lag from 30 seconds to under 2). At Anchor Data Systems, rebuilt a 200GB nightly warehouse load around change data capture, cutting the load window from 6 hours to 45 minutes.\"}, {\"section\": \"skills\", \"op\": \"add\", \"value\": \"Change Data Capture (CDC)\", \"category\": \"Backend & Data\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-1-context\", \"value\": \"Senior Backend Engineer · Fulfillment Platform · 40 backend services · Java, Spring Boot, Kafka, PostgreSQL, Redis, Docker, AWS\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-1-b1\", \"value\": \"Reduced cross-team release conflicts 60% and shortened routine-change lead time from 3 days to under a day by splitting the Java 8 order-processing monolith into 6 Spring Boot microservices communicating over Kafka topics, each with its own deploy pipeline and contract tests.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-1-b2\", \"value\": \"Cut p95 read latency on the PostgreSQL order database 45% and database CPU usage 30% during the next peak shipping week by adding a Redis cache in front of cart and pricing reads with a 5-minute TTL and cache invalidation on writes.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-1-b3\", \"value\": \"Shortened new-service onboarding from 3 days to half a day by containerizing 12 backend services with Docker on a standardized base image and moving deployment from hand-built EC2 AMIs to AWS ECS, with task definitions managed in a shared Terraform module.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-1-b4\", \"value\": \"Lowered shipping-notification lag from 30 seconds to under 2 seconds and PostgreSQL polling load 70% by publishing order-status events to a Kafka topic and moving 5 downstream services from polling to event consumption with idempotent handlers.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-2-b1\", \"value\": \"Shrank the 200GB nightly warehouse load window from 6 hours to 45 minutes, with no late loads for the rest of my tenure, by rebuilding the data pipeline in Python and SQL around incremental change data capture (CDC) from PostgreSQL in place of full-table refreshes.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-2-b3\", \"value\": \"Eliminated silent schema breaks for 8 downstream teams, going from 2 incidents the prior year to zero in the 18 months after rollout, by normalizing 30 ad hoc tables into a documented star schema and making change data capture (CDC) the contract between source PostgreSQL tables and consumers.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-2-b4\", \"value\": \"Cut reporting bugs escalated to support 50% quarter over quarter and code review turnaround from 2 days to same-day by rewriting 6 internal Python REST APIs behind the finance and marketing data pipelines with a shared routing layer, 90% branch coverage, and a GitHub Actions CI/CD pipeline that blocked merges on failing checks.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-3-b1\", \"value\": \"Freed roughly one sprint of engineering time a month by working with the sales and support teams to scope a self-serve React and JavaScript dashboard that replaced 12 recurring spreadsheet report requests and let non-engineers add metrics without a ticket.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-3-b2\", \"value\": \"Reduced dashboard load time from 9 seconds to under 2 seconds, letting support retire its backup spreadsheet within a month, by rewriting the JavaScript data-fetching layer with incremental loading and covering 85% of branches on the Python backend with pytest through test-driven development.\"}], \"no_coverage\": false}",
+  "commit": "9fc0800",
+  "ran_at": "2026-12-02T01:45:58.144654+00:00",
+  "raw": "{\"edits\": [{\"section\": \"summary\", \"op\": \"replace\", \"value\": \"Backend and data engineer with six years building distributed Java microservices and data pipelines in production with Spring Boot, Kafka, PostgreSQL, Redis, Docker, and AWS. At Northbeam Logistics, split an order-processing monolith into Spring Boot microservices behind Kafka, cutting cross-team release conflicts 60%, and moved order-status updates to Kafka events, cutting shipping-notification lag from 30 seconds to under 2 seconds. At Anchor Data Systems, rebuilt a 200GB nightly warehouse load around change data capture, cutting the load window from 6 hours to 45 minutes.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-0-context\", \"value\": \"Senior Backend Engineer · Fulfillment Platform · 40 microservices · Java, Spring Boot, Kafka, PostgreSQL, Redis, Docker, AWS\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-0-b0\", \"value\": \"Cut cross-team release conflicts 60% and routine-change ship time from 3 days to under 1 by splitting the Java 8 order-processing monolith into Java and Spring Boot microservices behind Kafka topics, giving each of the 6 core services its own deploy pipeline and contract tests.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-0-b1\", \"value\": \"Cut p95 read latency 45% and PostgreSQL CPU usage 30% during peak shipping weeks by adding a Redis cache in front of cart and pricing reads on the PostgreSQL order database, with a 5-minute TTL and a cache-invalidation hook on writes.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-0-b2\", \"value\": \"Cut new-service onboarding from 3 days to half a day by containerizing all 12 backend services with Docker on a standardized base image and moving deployment from hand-maintained EC2 AMIs to AWS ECS.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-0-b3\", \"value\": \"Cut new-environment setup from 2 days to 2 hours and eliminated configuration drift between environments by writing Terraform modules for AWS networking, ECS task definitions, and IAM roles across 6 services and 3 databases, with every change gated by pull-request plan review.\"}, {\"section\": \"experience\", \"op\": \"add\", \"target\": \"exp-0\", \"value\": \"Cut shipping-notification lag from 30 seconds to under 2 seconds and PostgreSQL polling load 70% by introducing a Kafka topic for order-status events and migrating 5 downstream services from 30-second database polling to event consumption with idempotent handlers.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-1-b0\", \"value\": \"Cut the 200GB nightly warehouse load window from 6 hours to 45 minutes, with no late loads for the rest of my tenure, by rebuilding the data pipeline in Python and SQL around incremental change data capture (CDC) from PostgreSQL in place of full-table refreshes.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-1-b1\", \"value\": \"Cut average dashboard load time from 12 seconds to 2 seconds for 8 downstream teams by profiling execution plans for the 15 slowest warehouse queries and rewriting them with better join order and targeted indexes to remove redundant table scans.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-1-b2\", \"value\": \"Eliminated silent schema breaks for 18 months after rollout, down from 2 incidents the prior year, by normalizing 30 ad hoc analytics tables into a documented star schema and introducing CDC as the contract between source PostgreSQL tables and 8 downstream teams, reviewed in weekly code review sessions.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-1-b3\", \"value\": \"Cut reporting bugs escalated to support 50% quarter over quarter and code review turnaround from 2 days to same-day by rewriting 6 internal REST APIs for the finance and marketing data pipelines in Python at 90% branch coverage, gated by a GitHub Actions CI/CD pipeline that ran tests and linted SQL migrations on every merge.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-2-b0\", \"value\": \"Freed roughly a sprint of engineering time a month by working with sales and support to replace 12 recurring manual spreadsheet reports with a self-serve React and JavaScript dashboard that let non-engineers add metrics without a ticket.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-2-b1\", \"value\": \"Cut dashboard load time from 9 seconds to under 2 seconds, letting support retire its spreadsheet backup within a month, by rewriting the JavaScript data-fetching layer with incremental loading and covering 85% of branches on the Python API behind it with pytest, following test-driven development practices.\"}, {\"section\": \"skills\", \"op\": \"add\", \"category\": \"Backend & Data\", \"value\": \"Change Data Capture (CDC)\"}, {\"section\": \"skills\", \"op\": \"add\", \"category\": \"Cloud & Infrastructure\", \"value\": \"AWS ECS\"}], \"no_coverage\": false}",
   "output": {
     "edits": [
       {
         "section": "summary",
         "op": "replace",
-        "value": "Backend and data engineer with six years building Java, Spring Boot, and Python services and data pipelines on Kafka, PostgreSQL, Redis, Docker, and AWS. At Northbeam Logistics, split an order-processing monolith into Spring Boot microservices (cross-team release conflicts down 60%) and moved shipping notifications from database polling to Kafka events (lag from 30 seconds to under 2). At Anchor Data Systems, rebuilt a 200GB nightly warehouse load around change data capture, cutting the load window from 6 hours to 45 minutes."
-      },
-      {
-        "section": "skills",
-        "op": "add",
-        "value": "Change Data Capture (CDC)",
-        "category": "Backend & Data"
+        "value": "Backend and data engineer with six years building distributed Java microservices and data pipelines in production with Spring Boot, Kafka, PostgreSQL, Redis, Docker, and AWS. At Northbeam Logistics, split an order-processing monolith into Spring Boot microservices behind Kafka, cutting cross-team release conflicts 60%, and moved order-status updates to Kafka events, cutting shipping-notification lag from 30 seconds to under 2 seconds. At Anchor Data Systems, rebuilt a 200GB nightly warehouse load around change data capture, cutting the load window from 6 hours to 45 minutes."
       },
       {
         "section": "experience",
         "op": "replace",
-        "target": "exp-1-context",
-        "value": "Senior Backend Engineer · Fulfillment Platform · 40 backend services · Java, Spring Boot, Kafka, PostgreSQL, Redis, Docker, AWS"
+        "target": "exp-0-context",
+        "value": "Senior Backend Engineer · Fulfillment Platform · 40 microservices · Java, Spring Boot, Kafka, PostgreSQL, Redis, Docker, AWS"
+      },
+      {
+        "section": "experience",
+        "op": "replace",
+        "target": "exp-0-b0",
+        "value": "Cut cross-team release conflicts 60% and routine-change ship time from 3 days to under 1 by splitting the Java 8 order-processing monolith into Java and Spring Boot microservices behind Kafka topics, giving each of the 6 core services its own deploy pipeline and contract tests."
+      },
+      {
+        "section": "experience",
+        "op": "replace",
+        "target": "exp-0-b1",
+        "value": "Cut p95 read latency 45% and PostgreSQL CPU usage 30% during peak shipping weeks by adding a Redis cache in front of cart and pricing reads on the PostgreSQL order database, with a 5-minute TTL and a cache-invalidation hook on writes."
+      },
+      {
+        "section": "experience",
+        "op": "replace",
+        "target": "exp-0-b2",
+        "value": "Cut new-service onboarding from 3 days to half a day by containerizing all 12 backend services with Docker on a standardized base image and moving deployment from hand-maintained EC2 AMIs to AWS ECS."
+      },
+      {
+        "section": "experience",
+        "op": "replace",
+        "target": "exp-0-b3",
+        "value": "Cut new-environment setup from 2 days to 2 hours and eliminated configuration drift between environments by writing Terraform modules for AWS networking, ECS task definitions, and IAM roles across 6 services and 3 databases, with every change gated by pull-request plan review."
+      },
+      {
+        "section": "experience",
+        "op": "add",
+        "target": "exp-0",
+        "value": "Cut shipping-notification lag from 30 seconds to under 2 seconds and PostgreSQL polling load 70% by introducing a Kafka topic for order-status events and migrating 5 downstream services from 30-second database polling to event consumption with idempotent handlers."
+      },
+      {
+        "section": "experience",
+        "op": "replace",
+        "target": "exp-1-b0",
+        "value": "Cut the 200GB nightly warehouse load window from 6 hours to 45 minutes, with no late loads for the rest of my tenure, by rebuilding the data pipeline in Python and SQL around incremental change data capture (CDC) from PostgreSQL in place of full-table refreshes."
       },
       {
         "section": "experience",
         "op": "replace",
         "target": "exp-1-b1",
-        "value": "Reduced cross-team release conflicts 60% and shortened routine-change lead time from 3 days to under a day by splitting the Java 8 order-processing monolith into 6 Spring Boot microservices communicating over Kafka topics, each with its own deploy pipeline and contract tests."
+        "value": "Cut average dashboard load time from 12 seconds to 2 seconds for 8 downstream teams by profiling execution plans for the 15 slowest warehouse queries and rewriting them with better join order and targeted indexes to remove redundant table scans."
       },
       {
         "section": "experience",
         "op": "replace",
         "target": "exp-1-b2",
-        "value": "Cut p95 read latency on the PostgreSQL order database 45% and database CPU usage 30% during the next peak shipping week by adding a Redis cache in front of cart and pricing reads with a 5-minute TTL and cache invalidation on writes."
+        "value": "Eliminated silent schema breaks for 18 months after rollout, down from 2 incidents the prior year, by normalizing 30 ad hoc analytics tables into a documented star schema and introducing CDC as the contract between source PostgreSQL tables and 8 downstream teams, reviewed in weekly code review sessions."
       },
       {
         "section": "experience",
         "op": "replace",
         "target": "exp-1-b3",
-        "value": "Shortened new-service onboarding from 3 days to half a day by containerizing 12 backend services with Docker on a standardized base image and moving deployment from hand-built EC2 AMIs to AWS ECS, with task definitions managed in a shared Terraform module."
+        "value": "Cut reporting bugs escalated to support 50% quarter over quarter and code review turnaround from 2 days to same-day by rewriting 6 internal REST APIs for the finance and marketing data pipelines in Python at 90% branch coverage, gated by a GitHub Actions CI/CD pipeline that ran tests and linted SQL migrations on every merge."
       },
       {
         "section": "experience",
         "op": "replace",
-        "target": "exp-1-b4",
-        "value": "Lowered shipping-notification lag from 30 seconds to under 2 seconds and PostgreSQL polling load 70% by publishing order-status events to a Kafka topic and moving 5 downstream services from polling to event consumption with idempotent handlers."
+        "target": "exp-2-b0",
+        "value": "Freed roughly a sprint of engineering time a month by working with sales and support to replace 12 recurring manual spreadsheet reports with a self-serve React and JavaScript dashboard that let non-engineers add metrics without a ticket."
       },
       {
         "section": "experience",
         "op": "replace",
         "target": "exp-2-b1",
-        "value": "Shrank the 200GB nightly warehouse load window from 6 hours to 45 minutes, with no late loads for the rest of my tenure, by rebuilding the data pipeline in Python and SQL around incremental change data capture (CDC) from PostgreSQL in place of full-table refreshes."
+        "value": "Cut dashboard load time from 9 seconds to under 2 seconds, letting support retire its spreadsheet backup within a month, by rewriting the JavaScript data-fetching layer with incremental loading and covering 85% of branches on the Python API behind it with pytest, following test-driven development practices."
       },
       {
-        "section": "experience",
-        "op": "replace",
-        "target": "exp-2-b3",
-        "value": "Eliminated silent schema breaks for 8 downstream teams, going from 2 incidents the prior year to zero in the 18 months after rollout, by normalizing 30 ad hoc tables into a documented star schema and making change data capture (CDC) the contract between source PostgreSQL tables and consumers."
+        "section": "skills",
+        "op": "add",
+        "category": "Backend & Data",
+        "value": "Change Data Capture (CDC)"
       },
       {
-        "section": "experience",
-        "op": "replace",
-        "target": "exp-2-b4",
-        "value": "Cut reporting bugs escalated to support 50% quarter over quarter and code review turnaround from 2 days to same-day by rewriting 6 internal Python REST APIs behind the finance and marketing data pipelines with a shared routing layer, 90% branch coverage, and a GitHub Actions CI/CD pipeline that blocked merges on failing checks."
-      },
-      {
-        "section": "experience",
-        "op": "replace",
-        "target": "exp-3-b1",
-        "value": "Freed roughly one sprint of engineering time a month by working with the sales and support teams to scope a self-serve React and JavaScript dashboard that replaced 12 recurring spreadsheet report requests and let non-engineers add metrics without a ticket."
-      },
-      {
-        "section": "experience",
-        "op": "replace",
-        "target": "exp-3-b2",
-        "value": "Reduced dashboard load time from 9 seconds to under 2 seconds, letting support retire its backup spreadsheet within a month, by rewriting the JavaScript data-fetching layer with incremental loading and covering 85% of branches on the Python backend with pytest through test-driven development."
+        "section": "skills",
+        "op": "add",
+        "category": "Cloud & Infrastructure",
+        "value": "AWS ECS"
       }
     ],
     "no_coverage": false

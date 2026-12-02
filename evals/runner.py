@@ -40,6 +40,7 @@ from callback.services.jd_parsing import (
     drop_scored_duplicates,
     parse_jd_json,
 )
+from callback.services.project_ranking import trim_candidates
 from evals import experiments
 from evals.cases import case_dirs, case_id
 from evals.checks import Check, first_failure
@@ -64,7 +65,8 @@ EDIT_SCHEMA = (
     "  target: str (required for experience/projects; exp-N-bM replaces or removes bullet M\n"
     "    of experience entry N, exp-N-context sets the context line, proj-N replaces a whole\n"
     "    project, proj-end appends one project, proj-N-desc / proj-N-bM edit a project's\n"
-    "    description or bullet)\n"
+    "    description or bullet; N and M count from 0, as in the target ids in\n"
+    "    <trim_candidates>)\n"
     "  value: str | dict (required for add/replace; a project add/replacement is a\n"
     "    {name, description, bullets} object)\n"
     "  category: str (optional, the skills category to add into)\n"
@@ -190,6 +192,9 @@ def tailor_prompt(case: TailorCase) -> str:
         "skills. Prefer fewer strong edits over many weak edits.\n\n"
         f"<sections>\n{_dump(case.sections)}\n</sections>\n\n"
         f"<keywords>\n{_dump(case.keywords)}\n</keywords>\n\n"
+        # The real submit_keywords reply labels every bullet with its target id; so does the eval.
+        f"<trim_candidates>\n{_dump(trim_candidates(case.keywords, case.sections))}\n"
+        "</trim_candidates>\n\n"
         f"<score_gaps>\n{_dump(missing_keywords(case.sections, case.keywords))}\n</score_gaps>\n\n"
         f"<wiki_pages>\n{_pages_block(case.wiki_pages)}\n</wiki_pages>"
     )

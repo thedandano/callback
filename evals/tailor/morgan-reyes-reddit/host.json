@@ -1,45 +1,51 @@
 {
   "host": "claude",
   "model": "opus",
-  "commit": "b64a953",
-  "ran_at": "2026-12-01T22:13:43.348779+00:00",
-  "raw": "{\"edits\": [{\"section\": \"summary\", \"op\": \"replace\", \"value\": \"Backend and data engineer with a B.S. in Computer Science and six years building Java and Python services, PostgreSQL data pipelines, and shared platform tooling. At Northbeam Logistics, led the order-processing monolith's migration to Spring Boot microservices on Kafka, cutting cross-team release conflicts 60% across a 40-service fulfillment platform. At Anchor Data Systems, rebuilt a 200GB nightly warehouse load around change data capture, cutting the load window from 6 hours to 45 minutes.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-1-b3\", \"value\": \"Cut new-service onboarding from 3 days to half a day by containerizing all 12 backend services with Docker on a standardized base image and moving deployment to AWS ECS with a shared Terraform module for task definitions.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-1-b4\", \"value\": \"Cut new-service bootstrap time from 2 weeks to 3 days and gave every service consistent health metrics by building a shared Spring Boot starter library with auth, structured logging, and health-check endpoints and rolling it out across 8 platform services.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-2-b4\", \"value\": \"Cut untested changes reaching the data pipelines to zero by rewriting 6 internal REST APIs for finance and marketing in Python around a shared routing layer for consistent API design, with well-tested code at 90% branch coverage and a GitHub Actions CI/CD pipeline that blocked merges on failing checks.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-3-b1\", \"value\": \"Freed roughly a sprint of engineering time a month by replacing 12 recurring spreadsheet report requests with a self-serve React and JavaScript dashboard, scoped through cross-functional collaboration with sales and support so non-engineers could add a metric without a ticket.\"}, {\"section\": \"skills\", \"op\": \"add\", \"value\": \"API Design\", \"category\": \"Backend & Data\"}], \"no_coverage\": false}",
+  "commit": "9fc0800",
+  "ran_at": "2026-12-02T01:54:50.041159+00:00",
+  "raw": "{\"edits\": [{\"section\": \"summary\", \"op\": \"replace\", \"value\": \"Backend engineer with a B.S. in Computer Science and six years designing, testing, and shipping Python and Java services, REST APIs, and data pipelines on PostgreSQL, Redis, Kafka, and AWS. At Northbeam Logistics, split a Java order-processing monolith into Spring Boot microservices behind Kafka, cutting cross-team release conflicts 60% on a 40-service fulfillment platform. At Anchor Data Systems, cut a nightly warehouse load from 6 hours to 45 minutes with change data capture and shipped 6 internal REST APIs as well-tested code at 90% branch coverage.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-0-b0\", \"value\": \"Cut cross-team release conflicts 60% by splitting the fulfillment platform's Java order-processing monolith into Spring Boot microservices behind Kafka topics, giving each of the 6 core services its own deploy pipeline and contract tests.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-0-b2\", \"value\": \"Cut new-service onboarding from 3 days to half a day by containerizing all 12 backend services with Docker on a standardized base image and moving deployment from hand-built EC2 AMIs to AWS ECS, with a shared Terraform module for the task definitions.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-0-b3\", \"value\": \"Cut new-service bootstrap time from 2 weeks to 3 days by building a shared Spring Boot starter library with auth, structured logging, and health-check endpoints and rolling it out across 8 fulfillment platform services, so every service reports consistent health metrics.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-1-b2\", \"value\": \"Cut silent schema breaks to zero in the 18 months after rollout, down from 2 incidents the year before, by making change data capture (CDC) the contract between source PostgreSQL tables and 8 downstream teams, backed by a star schema normalized from 30 ad hoc tables and reviewed with those teams in weekly code review sessions.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-1-b3\", \"value\": \"Cut untested changes reaching the data pipelines to zero and code review turnaround from 2 days to same-day by rewriting 6 internal Python REST APIs for finance and marketing on a shared routing layer for consistent API design, with well-tested code at 90% branch coverage and a GitHub Actions CI/CD pipeline that blocked merges on failing checks.\"}, {\"section\": \"experience\", \"op\": \"replace\", \"target\": \"exp-2-b0\", \"value\": \"Freed roughly a sprint of engineering time a month by replacing 12 recurring spreadsheet report requests with a self-serve React and JavaScript dashboard, scoped through cross-functional collaboration with the sales and support teams so non-engineers could add a metric without a ticket.\"}], \"no_coverage\": false}",
   "output": {
     "edits": [
       {
         "section": "summary",
         "op": "replace",
-        "value": "Backend and data engineer with a B.S. in Computer Science and six years building Java and Python services, PostgreSQL data pipelines, and shared platform tooling. At Northbeam Logistics, led the order-processing monolith's migration to Spring Boot microservices on Kafka, cutting cross-team release conflicts 60% across a 40-service fulfillment platform. At Anchor Data Systems, rebuilt a 200GB nightly warehouse load around change data capture, cutting the load window from 6 hours to 45 minutes."
+        "value": "Backend engineer with a B.S. in Computer Science and six years designing, testing, and shipping Python and Java services, REST APIs, and data pipelines on PostgreSQL, Redis, Kafka, and AWS. At Northbeam Logistics, split a Java order-processing monolith into Spring Boot microservices behind Kafka, cutting cross-team release conflicts 60% on a 40-service fulfillment platform. At Anchor Data Systems, cut a nightly warehouse load from 6 hours to 45 minutes with change data capture and shipped 6 internal REST APIs as well-tested code at 90% branch coverage."
+      },
+      {
+        "section": "experience",
+        "op": "replace",
+        "target": "exp-0-b0",
+        "value": "Cut cross-team release conflicts 60% by splitting the fulfillment platform's Java order-processing monolith into Spring Boot microservices behind Kafka topics, giving each of the 6 core services its own deploy pipeline and contract tests."
+      },
+      {
+        "section": "experience",
+        "op": "replace",
+        "target": "exp-0-b2",
+        "value": "Cut new-service onboarding from 3 days to half a day by containerizing all 12 backend services with Docker on a standardized base image and moving deployment from hand-built EC2 AMIs to AWS ECS, with a shared Terraform module for the task definitions."
+      },
+      {
+        "section": "experience",
+        "op": "replace",
+        "target": "exp-0-b3",
+        "value": "Cut new-service bootstrap time from 2 weeks to 3 days by building a shared Spring Boot starter library with auth, structured logging, and health-check endpoints and rolling it out across 8 fulfillment platform services, so every service reports consistent health metrics."
+      },
+      {
+        "section": "experience",
+        "op": "replace",
+        "target": "exp-1-b2",
+        "value": "Cut silent schema breaks to zero in the 18 months after rollout, down from 2 incidents the year before, by making change data capture (CDC) the contract between source PostgreSQL tables and 8 downstream teams, backed by a star schema normalized from 30 ad hoc tables and reviewed with those teams in weekly code review sessions."
       },
       {
         "section": "experience",
         "op": "replace",
         "target": "exp-1-b3",
-        "value": "Cut new-service onboarding from 3 days to half a day by containerizing all 12 backend services with Docker on a standardized base image and moving deployment to AWS ECS with a shared Terraform module for task definitions."
+        "value": "Cut untested changes reaching the data pipelines to zero and code review turnaround from 2 days to same-day by rewriting 6 internal Python REST APIs for finance and marketing on a shared routing layer for consistent API design, with well-tested code at 90% branch coverage and a GitHub Actions CI/CD pipeline that blocked merges on failing checks."
       },
       {
         "section": "experience",
         "op": "replace",
-        "target": "exp-1-b4",
-        "value": "Cut new-service bootstrap time from 2 weeks to 3 days and gave every service consistent health metrics by building a shared Spring Boot starter library with auth, structured logging, and health-check endpoints and rolling it out across 8 platform services."
-      },
-      {
-        "section": "experience",
-        "op": "replace",
-        "target": "exp-2-b4",
-        "value": "Cut untested changes reaching the data pipelines to zero by rewriting 6 internal REST APIs for finance and marketing in Python around a shared routing layer for consistent API design, with well-tested code at 90% branch coverage and a GitHub Actions CI/CD pipeline that blocked merges on failing checks."
-      },
-      {
-        "section": "experience",
-        "op": "replace",
-        "target": "exp-3-b1",
-        "value": "Freed roughly a sprint of engineering time a month by replacing 12 recurring spreadsheet report requests with a self-serve React and JavaScript dashboard, scoped through cross-functional collaboration with sales and support so non-engineers could add a metric without a ticket."
-      },
-      {
-        "section": "skills",
-        "op": "add",
-        "value": "API Design",
-        "category": "Backend & Data"
+        "target": "exp-2-b0",
+        "value": "Freed roughly a sprint of engineering time a month by replacing 12 recurring spreadsheet report requests with a self-serve React and JavaScript dashboard, scoped through cross-functional collaboration with the sales and support teams so non-engineers could add a metric without a ticket."
       }
     ],
     "no_coverage": false

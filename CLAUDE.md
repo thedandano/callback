@@ -156,6 +156,14 @@ uv run pytest -m local evals/                          # E1 + E2 checks over the
 # ashby re-run at xhigh under the new rule: E1 4/6 (FAIL ashby/cedar). The earlier ashby output
 # listed inference optimization on both sides; the re-run lists it once but leaves
 # internal platforms / developer-facing tooling as flat terms, not an OR-group.
+# updated 2026-12-01 (tailor eval mirrors the real handoff): the E2 prompt now carries the same
+# labelled bullet list (trim_candidates, ids like exp-0-b0) that submit_keywords returns, and the
+# edit schema and the submit_tailor description say N and M count from 0. Opus at xhigh: E2 2/8
+# (68/90 check points), was 1/8 (58/90). No edit targets a missing bullet or job any more; 48
+# bullet replacements were compared with the bullets they replaced and none landed on the wrong
+# one. Remaining failures are mostly JD terms the profile never states word for word (System
+# Architecture, Git, generative AI, reliability, scalability, API design, platform services),
+# used to relabel work the profile does describe. One run; treat as noisy.
 
 ```
 

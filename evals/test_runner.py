@@ -790,6 +790,8 @@ def test_tailor_prompt_carries_every_input():
         "has_gaps": '"required_missing": [\n    "Go"\n  ]' in prompt,
         "has_page": "## index.md\n# Profile Index" in prompt,
         "has_schema": "section: str (summary | skills | experience | projects)" in prompt,
+        "has_bullet_ids": '"target": "exp-0-b0"' in prompt,
+        "says_count_from_zero": "N and M count from 0" in prompt,
     }
 
     expected = {k: True for k in actual}
